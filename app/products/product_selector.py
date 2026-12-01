@@ -4,7 +4,7 @@ from decimal import Decimal
 from math import isfinite
 from urllib.parse import urlsplit
 
-from app.products.product_quantity import PER_USE_PACKAGING, UNITS, explicit_counts, food_count_title, litres, normalize_title, parse_quantity, unit_price
+from app.products.product_quantity import FOOD_TYPES, food_types, food_product_kind, PER_USE_PACKAGING, UNITS, explicit_counts, food_count_title, litres, normalize_title, parse_quantity, unit_price
 from app.products.product_variations import EXPANSION_PRODUCTS, VARIATIONS
 
 
@@ -191,6 +191,10 @@ CLASSIFIERS = {"飲料水": _water, "非常食": _food, "携帯トイレ": _toil
 
 def title_features(item, title, row):
     features = {"title": title}
+    if item in FOOD_TYPES:
+        evidence = row.get("food_components", {}).get(item, {}).get("evidence", "")
+        features["食品の種類"] = tuple(food_types(item, title + " " + evidence) or (["その他の主食"] if item == "主食" else []))
+        features["販売形態"] = food_product_kind(title, len(row.get("food_components", {})))
     patterns = {
         "容量・出力": r"(?<![a-z\d.])\d+(?:\.\d+)?\s*(?:mah|ml|l|kw|w|lm)(?![a-z])",
         "寸法・長さ": r"(?<![a-z\d.])\d+(?:\.\d+)?\s*(?:cm|mm|m)(?![a-z])",
@@ -221,7 +225,7 @@ def product_specifications(item, name, quantity):
         return []
     title = normalize_title(name)
     details = title_features(item, title, {"quantity": quantity})
-    features = details if item in EXPANSION_PRODUCTS else CLASSIFIERS[item](title, quantity)
+    features = details if item in EXPANSION_PRODUCTS or item in FOOD_TYPES else CLASSIFIERS[item](title, quantity)
     variants = [
         variant.name for variant in VARIATIONS[item]
         if not variant.supplemental and isinstance(features, dict) and variant.matches(features)
@@ -306,8 +310,11 @@ def select_products(rows, items, *, scope=None, retain_asins=()):
                     result = "現行の数量解析と記録が一致しないため要確認"
                 elif item == "非常食":
                     result = _food(title, row["quantity"], row.get("meal_verification"))
-                elif item in EXPANSION_PRODUCTS:
-                    result = title_features(item, title, row)
+                elif item in EXPANSION_PRODUCTS or item in FOOD_TYPES:
+                    if item in FOOD_TYPES and not row.get("food_components") and parse_quantity(item, title).quantity != row["quantity"]:
+                        result = "食品の販売単位を確認できません"
+                    else:
+                        result = title_features(item, title, row)
                 else:
                     result = CLASSIFIERS[item](title, row["quantity"])
                 if isinstance(result, str):

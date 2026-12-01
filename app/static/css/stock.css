@@ -183,115 +183,66 @@
 
 /* ========================================
    備蓄用品一覧
-   PC：2列
 ======================================== */
 
-#stock-items {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: start;
-    gap: 12px;
-}
-
-.stock-empty {
-    grid-column: 1 / -1;
-    padding: 24px;
-    text-align: center;
-    color: #697d70;
-}
-
-.stock-card {
-    min-width: 0;
-    background: #fff;
-    border: 1px solid #dce5da;
-    border-radius: 12px;
-    padding: 16px;
-}
-
-.stock-card-heading {
+.stock-category-list {
+    --stock-card-width: 126px;
+    --stock-card-gap: 8px;
+    --stock-group-padding: 12px;
     display: flex;
-    align-items: center;
-    gap: 12px;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 18px;
 }
 
-.stock-card-icon {
-    width: 46px;
-    height: 46px;
-    flex-shrink: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 9px;
+.stock-category-group {
+    box-sizing: border-box;
+    width: min(100%, calc(var(--stock-columns) * (var(--stock-card-width) + var(--stock-card-gap))
+        - var(--stock-card-gap) + 2 * var(--stock-group-padding)));
+    padding: var(--stock-group-padding);
+    border-radius: var(--radius);
+    background: color-mix(in srgb, var(--category-bg, #e3eddf) 64%, white);
 }
 
-.stock-card-icon svg {
-    width: 26px;
-    height: 26px;
-}
-
-.stock-card-title {
-    flex: 1;
-    min-width: 0;
-}
-
-.stock-card-title h3 {
-    margin: 3px 0 0;
-    font-size: 18px;
+.stock-category-heading {
+    margin-bottom: 10px;
 }
 
 .stock-category-name {
-    font-size: 12px;
-}
-
-.stock-card-status {
-    font-size: 15px;
-    font-weight: 600;
-    white-space: nowrap;
-}
-
-.stock-card-toggle {
     display: flex;
     align-items: center;
-    justify-content: center;
-    background: transparent;
-    border: none;
-    cursor: pointer;
+    gap: 6px;
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.4;
+    color: var(--category-fg, var(--text));
+}
+
+.stock-category-icon {
+    display: inline-flex;
+    flex-shrink: 0;
+}
+
+.stock-category-icon svg {
+    width: 18px;
+    height: 18px;
+}
+
+.stock-category-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--stock-card-width)), var(--stock-card-width)));
+    gap: var(--stock-card-gap);
+}
+
+@media (max-width: 480px) {
+    .stock-category-list { --stock-card-width: 124px; }
+}
+
+.stock-empty {
+    width: 100%;
+    padding: 24px;
+    text-align: center;
     color: #697d70;
-    font-size: 18px;
-    padding: 6px;
-    flex-shrink: 0;
-}
-
-
-/* ========================================
-   プログレスバーと数量
-   横並び
-======================================== */
-
-.stock-quantity-row {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    margin-top: 14px;
-}
-
-.stock-quantity-row .stock-progress {
-    flex: 1;
-    min-width: 0;
-}
-
-.stock-quantity-value {
-    display: flex;
-    align-items: baseline;
-    justify-content: flex-end;
-    gap: 5px;
-    flex-shrink: 0;
-    white-space: nowrap;
-}
-
-.stock-quantity-value strong {
-    font-size: 19px;
-    font-weight: 600;
 }
 
 .stock-progress {
@@ -313,6 +264,18 @@
    登録済み商品
 ======================================== */
 
+.stock-category-cards .stock-item-card { height: 240px; }
+.stock-item-card .bp-item-image { max-width: 112px; flex: none; }
+.stock-item-card .bp-item-name { min-height: 2.5em; line-height: 1.25; }
+.stock-item-card .stock-progress { width: 100%; margin-top: 6px; height: 5px; flex: none; }
+.stock-item-card .bp-item-quantity { color: var(--bp-category-color, #347d65); }
+.stock-item-status { margin-top: 5px; font-size: 11px; color: var(--muted); }
+.stock-item-card[data-state="registered"] .stock-item-status { color: var(--warning); }
+.stock-item-card[data-state="complete"] .stock-item-status { color: var(--success); font-weight: 700; }
+.stock-management-quantities { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-bottom: 12px; }
+.stock-management-quantities strong { display: block; }
+#stock-management .stock-lot { flex-wrap: wrap; }
+#stock-management .stock-lot-right { margin-left: auto; }
 .stock-lots {
     margin-top: 14px;
     padding-top: 12px;
@@ -462,32 +425,6 @@
 
 
 /* ========================================
-   カード内の横幅が狭い場合
-======================================== */
-
-.stock-card {
-    container-type: inline-size;
-}
-
-@container (max-width: 460px) {
-
-    .stock-lot {
-        flex-wrap: wrap;
-        gap: 8px;
-    }
-
-    .stock-lot-info {
-        flex-basis: 100%;
-    }
-
-    .stock-lot-right {
-        margin-left: auto;
-    }
-
-}
-
-
-/* ========================================
    モバイル対応
 ======================================== */
 
@@ -508,15 +445,6 @@
 
     .stock-metric-expiry {
         padding-left: 0;
-    }
-
-    #stock-items {
-        grid-template-columns: 1fr;
-        gap: 10px;
-    }
-
-    .stock-card {
-        padding: 12px;
     }
 
     .stock-toolbar select {

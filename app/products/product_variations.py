@@ -369,6 +369,27 @@ for item, targets in _EXPANSION_TARGETS.items():
         for variant, target in zip(VARIATIONS[item], targets, strict=True)
     )
 
+_FOOD_SEARCH = {
+    "主食": (("rice", "アルファ米", 8), ("rice-pack", "パックご飯", 5), ("preserved-bread", "保存パン", 6),
+           ("hardtack", "乾パン・クラッカー", 4), ("noodles", "麺類", 4), ("staple-other", "その他の主食", 5)),
+    "おかず・スープ": (("retort-side", "レトルト食品", 5), ("fish-meat-can", "肉・魚の缶詰", 5),
+                  ("vegetable-side", "野菜のおかず", 4), ("soup-side", "スープ・味噌汁", 8),
+                  ("produce-can", "野菜・果物の缶詰", 4)),
+    "栄養補助・お菓子": (("yokan", "保存ようかん", 3), ("bars", "栄養補助バー", 3), ("chocolate", "チョコレート", 3),
+                   ("snacks", "保存用のお菓子", 3), ("jelly", "ゼリー", 3), ("drinks", "野菜ジュース・栄養補助飲料", 3)),
+}
+for item, definitions in _FOOD_SEARCH.items():
+    VARIATIONS[item] = tuple(
+        Variation(f"food-{key}", name, "販売単位の内容量が明確な備蓄食品",
+                  (f"非常食 {name.replace('・', ' ')} 食分 セット",),
+                  lambda features, label=name: label in features.get("食品の種類", ()), target=target, minimum=1)
+        for key, name, target in definitions
+    )
+    if item == "主食":
+        VARIATIONS[item] += (Variation("food-combined", "総合セット", "主食を含む総合セット",
+                                      ("非常食 総合セット ご飯 スープ 食分",),
+                                      lambda features: features.get("販売形態") == "総合セット", target=7, minimum=1),)
+
 
 def search_plan(scope, missing=None):
     return [

@@ -1,13 +1,31 @@
 from sqlalchemy import func, select, update
 
 from app.products.amazon_scraper import canonical_product_url
-from app.models import Item, Product
-from app.products.product_quantity import UNITS
+from app.models import Item, Product, ProductFoodComponent
+from app.products.product_quantity import FOOD_TYPES, UNITS
+
+
+def sync_food_components(session, product, items, components):
+    existing = {row.item_id: row for row in session.scalars(
+        select(ProductFoodComponent).where(ProductFoodComponent.product_id == product.id)
+    )}
+    for name, detail in components.items():
+        item_id = items[name].id
+        component = existing.pop(item_id, None)
+        if component is None:
+            component = ProductFoodComponent(product_id=product.id, item_id=item_id)
+            session.add(component)
+        component.quantity = detail["quantity"]
+        component.evidence = detail["evidence"]
+    for obsolete in existing.values():
+        session.delete(obsolete)
 
 
 def register_products(session_factory, products, associate_tag):
     report = {"registered": [], "conflicts": []}
     names = {row["item"] for row in products}
+    if names.intersection(FOOD_TYPES):
+        names.update(FOOD_TYPES)
     if not names:
         return report
     with session_factory.begin() as session:
@@ -41,6 +59,11 @@ def register_products(session_factory, products, associate_tag):
             product.is_active = True
             # 制約違反が起きればトランザクション全体をロールバックする。
             session.flush()
+            if item.name in FOOD_TYPES:
+                components = row.get("food_components") or {
+                    item.name: {"quantity": row["quantity"], "evidence": "販売単位の明示食数または個包装の表示"}
+                }
+                sync_food_components(session, product, items, components)
             report["registered"].append({"asin": asin, "id": product.id, "action": action})
     return report
 

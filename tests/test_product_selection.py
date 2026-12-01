@@ -91,10 +91,17 @@ class SelectionTests(unittest.TestCase):
 
         personal_preparation = {"常備薬・処方薬", "緊急連絡先メモ", "現金・小銭"}
         expected = {row[0]: row[2] for row in ITEMS if row[0] not in personal_preparation}
-        self.assertEqual(UNITS, expected)
-        self.assertEqual(set(cli.VARIATIONS), set(expected))
+        self.assertEqual({name: unit for name, unit in UNITS.items() if name != "非常食"}, expected)
+        self.assertEqual(set(cli.VARIATIONS) - {"非常食"}, set(expected))
         variation_ids = [v.id for values in cli.VARIATIONS.values() for v in values]
         self.assertEqual(len(variation_ids), len(set(variation_ids)))
+
+    def test_food_portions_require_a_confirmable_sales_unit(self):
+        from app.products.product_quantity import parse_quantity
+
+        self.assertEqual(parse_quantity("おかず・スープ", "フリーズドライ 味噌汁 20食").quantity, 20)
+        self.assertEqual(parse_quantity("栄養補助・お菓子", "保存ようかん 500g").status, "review")
+        self.assertEqual(parse_quantity("おかず・スープ", "アルファ米 スープ 非常食セット 20点").status, "review")
 
     def test_variations_and_price_independence(self):
         rows = [
@@ -319,6 +326,31 @@ class RegistrationTests(unittest.TestCase):
             register_products(self.sessions, [water(), water("B000000002")], "")
         with self.sessions() as session:
             self.assertEqual(len(session.scalars(select(Product)).all()), 4)
+
+    def test_bundle_is_one_product_with_two_independent_food_portions(self):
+        from app import calculator
+        from app.food_migration import migrate_master
+
+        with self.sessions.begin() as session:
+            migrate_master(session, {})
+        row = water(item="主食", name="アルファ米とスープ 総合セット", unit="食", quantity=2,
+                    food_components={
+                        "主食": {"quantity": 2, "evidence": "主食2食と明記"},
+                        "おかず・スープ": {"quantity": 3, "evidence": "スープ3食分と明記"},
+                    })
+        first = register_products(self.sessions, [row], "")["registered"][0]["id"]
+        second = register_products(self.sessions, [row], "")["registered"][0]["id"]
+        self.assertEqual(first, second)
+        with patch.object(calculator, "SessionLocal", self.sessions):
+            result = calculator.calculate_supplies(adults=1, children=0, days=2, go_days=1)
+        items = {item["name"]: item for item in result["items"]}
+        main, sides, snacks = [items[name] for name in ("主食", "おかず・スープ", "栄養補助・お菓子")]
+        self.assertEqual([(item["home_required"], item["go_required"]) for item in (main, sides, snacks)],
+                         [(6, 3), (4, 1), (2, 1)])
+        self.assertEqual(next(option["id"] for option in main["product_options"] if option["id"] == first),
+                         sides["product_options"][0]["id"])
+        self.assertEqual(sides["product_options"][0]["billing_item_id"], main["id"])
+        self.assertEqual(sides["product_options"][0]["quantity_per_package"], 3)
 
     def test_existing_selected_sample_remains_available_in_calculator(self):
         from app import calculator

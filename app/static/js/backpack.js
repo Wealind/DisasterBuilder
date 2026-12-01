@@ -210,9 +210,10 @@ function bpCalculateBag(bag) {
 }
 
 function bpRenderMetrics() {
-    const total = bpItems.length;
+    const readiness = bpItems.filter(item => !item.recommended_food);
+    const total = readiness.length;
     const carry = bpCarryOwnership();
-    const completed = bpItems.filter(
+    const completed = readiness.filter(
         item => bpLotHouseholdQuantity(item, carry) >= bpNumber(item.go_required)
     ).length;
     bpSetText( "bp-completed", completed );
@@ -323,7 +324,7 @@ function bpCreateItemCard(item) {
         empty.innerHTML = BP_ICONS.plus;
         image.append(empty);
     }
-    const name = bpElement( "div", "bp-item-name", item.name );
+    const name = bpElement( "div", "bp-item-name", item.name + (item.recommended_food ? "（推奨）" : "") );
     const quantityLabel = bpElement(
         "div",
         "bp-item-quantity",
@@ -753,6 +754,10 @@ function bpOpenLotDialog(
         "bp-lot-form-bag-name",
         `収納先：${bag.name}`
     );
+    const purchase = mode === "add" ? createPurchasePlanButton(item, "go") : null;
+    const purchaseSlot = bpById("bp-lot-purchase");
+    purchaseSlot.hidden = !purchase;
+    purchaseSlot.replaceChildren(...(purchase ? [purchase] : []));
     bpRenderImage( bpById("bp-lot-form-image"), lot?.imageUrl || "", bpGetCommonImage(item.name), item.name );
     bpById( "bp-lot-detail-fields" ).hidden = isConsume;
     bpById( "bp-lot-registration-fields" ).hidden = isConsume;
@@ -1187,7 +1192,10 @@ function bpRenderItemManagement() {
     const footer = bpElement( "div", "bp-management-footer" );
     const footerClose = bpLotButton( "閉じる", bpCloseItemManagement );
     footerClose.classList.add( "bp-management-footer-close" );
-    footer.append( bpLotButton("自宅備蓄から移動"), bpLotButton("商品を探す"), footerClose );
+    const purchase = createPurchasePlanButton(item, "go");
+    footer.append(bpLotButton("自宅備蓄から移動"));
+    if (purchase) footer.appendChild(purchase);
+    footer.appendChild(footerClose);
     container.append(footer);
 }
 
@@ -1291,14 +1299,13 @@ function bpInitLotManagement() {
         bpById(id) .addEventListener( "input", bpLotUpdateEstimate );
     }
 }
-// main.js のページ振り分けから呼ばれる互換エントリーポイント。
-initBackpack = async function () {
+async function initBackpack() {
     if (!bpById("bp-items")) return;
     try {
         bpInitBagManagement();
         bpInitLotManagement();
         bpInitItemManagement();
-        const result = await fetchCalculation("go", "category");
+        const result = await fetchCalculation();
         bpItems = result.items.filter(item => bpNumber(item.go_required) > 0);
         bpBags = bpCreatePreviewBags(result);
         bpSelectedBag = bpBags[0]?.id || null;
@@ -1310,4 +1317,4 @@ initBackpack = async function () {
         el.textContent = `読み込みに失敗しました：${error.message}`;
         console.error(error);
     }
-};
+}

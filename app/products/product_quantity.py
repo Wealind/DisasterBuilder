@@ -9,6 +9,53 @@ UNITS = {
     "飲料水": "L", "非常食": "食", "携帯トイレ": "回",
     **{item: rules[0] for item, rules in EXPANSION_PRODUCTS.items()},
 }
+FOOD_TYPES = {
+    "主食": {
+        "アルファ米": r"アルファ(?:化)?米|α化米|安心米",
+        "パックご飯": r"パックごはん|パックご飯|レトルトごはん|レトルトご飯|無菌包装米飯",
+        "保存パン": r"(?<!フライ)パン(?!デミック)|ブレッド",
+        "乾パン・クラッカー": r"乾パン|カンパン|クラッカー",
+        "麺類": r"パスタ|うどん|そば|そーめん|そうめん|ラーメン",
+        "その他の主食": r"ご飯|ごはん|白米|おにぎり|おかゆ|雑炊|リゾット|ピラフ|ライス",
+    },
+    "おかず・スープ": {
+        "レトルト食品": r"レトルト|シチュー|カレー|ハンバーグ|レスキューフーズ.*(?:牛丼|中華丼|詰合せ)",
+        "肉・魚の缶詰": r"(?:肉|魚|さば|サバ|いわし|ツナ|鮭|豚|鶏|やきとり|焼き鳥).*(?:缶詰|缶入り|缶セット)|缶詰.*(?:肉|魚|さば|サバ|いわし|ツナ|豚|やきとり)",
+        "野菜のおかず": r"野菜のおかず|野菜(?:の|\s*)煮物|おかず\s*野菜|きんぴら|ひじき|切り干し",
+        "スープ・味噌汁": r"スープ|ポタージュ|みそ汁|味噌汁|汁物",
+        "野菜・果物の缶詰": r"(?:野菜|果物|フルーツ|みかん|桃|コーン).*缶詰|缶詰.*(?:野菜|果物|フルーツ|みかん|桃|コーン)",
+    },
+    "栄養補助・お菓子": {
+        "保存ようかん": r"ようかん|羊羹",
+        "栄養補助バー": r"カロリーメイト(?!.*ゼリー)|栄養(?:補助|調整).*バー|プロテインバー|満腹バー",
+        "チョコレート": r"チョコレート",
+        "保存用のお菓子": r"クッキー|ビスケット|キャンディ|保存用のお菓子|miniケーキ|ミニケーキ",
+        "ゼリー": r"ゼリー",
+        "野菜ジュース・栄養補助飲料": r"野菜ジュース|野菜生活|栄養補助飲料",
+    },
+}
+UNITS.update({"主食": "食", "おかず・スープ": "食分", "栄養補助・お菓子": "食分"})
+
+
+def food_types(item, title):
+    title = normalize_title(title)
+    matches = [name for name, pattern in FOOD_TYPES.get(item, {}).items() if re.search(pattern, title)]
+    if item == "栄養補助・お菓子" and len(matches) > 1 and re.search(r"チョコレート味|チョコえいようかん", title):
+        matches = [name for name in matches if name != "チョコレート"]
+    if item == "主食" and len(matches) > 1 and not re.search(r"詰め合わせ|と\s*(?:パン|ごはん|ご飯)", title):
+        return matches[:1]
+    return matches
+
+
+def food_product_kind(title, components=1):
+    title = normalize_title(title)
+    if components > 1 or re.search(r"総合セット|主食.{0,14}(?:おかず|スープ)|\d+食.{0,10}[+＋].{0,15}(?:スープ|おやつ)", title):
+        return "総合セット"
+    if re.search(r"詰[め合]わせ|アソート|\d+\s*種類|\d+\s*種|パン\s*(?:と|・|[+＋])\s*ごはん|ごはん\s*(?:と|・|[+＋])\s*パン", title):
+        return "詰め合わせ"
+    return "単品・同一品のまとめ買い"
+
+
 COUNT = r"[1-9]\d*"
 MULTIPLY = r"\s*[×x*]\s*"
 PACK = r"(?:箱|ケース|パック|セット|袋)"
@@ -143,6 +190,20 @@ def parse_quantity(item: str, name: str) -> QuantityResult:
         ):
             return QuantityResult("excluded", None, "飲料水の対象外です")
         return _water_quantity(title)
+    if item in FOOD_TYPES:
+        if not food_types(item, title) or re.search(r"ペット用|食品サンプル|空容器|訳あり|詰め合わせ.*お試し", title):
+            return QuantityResult("excluded", None, "食品の分類または対象を確認できません")
+        if re.search(r"\d+\s*日分.*\d+\s*人用|最大\s*\d+\s*食|約\s*\d+\s*食|\d+\s*[-~〜–]\s*\d+\s*(?:人前|食分)", title):
+            return QuantityResult("review", None, "販売単位の確定食数を確認してください")
+        if item != "主食" and food_types("主食", title) and re.search(r"セット|詰め合わせ", title):
+            return QuantityResult("review", None, "総合セットの品目別内訳を確認してください")
+        result = _count_quantity(food_count_title(title), FOOD_UNIT + r"|人前")
+        if result.quantity is not None:
+            return result
+        # 個包装の即席スープは商品名に示された1食ずつの包装を数える。
+        if item == "おかず・スープ" and re.search(r"個包装|フリーズドライ|即席|インスタント|カップスープ", title):
+            return _count_quantity(title, r"袋|個")
+        return result
     if item == "非常食":
         if re.search(r"ペット用|犬用|猫用|食品サンプル|空容器", title) or not re.search(
             r"非常食|保存食|保存パン|備蓄食|アルファ[米化]|安心米|防災食", title

@@ -15,14 +15,14 @@
     </title>
 
     <link rel="stylesheet"
-          href="{{ url_for('static', path='/css/style.css') }}?v=dashboard-priority">
+          href="{{ url_for('static', path='/css/style.css') }}?v=inventory-navigation">
 
     <script defer
             src="https://unpkg.com/lucide@0.456.0/dist/umd/lucide.min.js">
     </script>
 
     <script defer
-            src="{{ url_for('static', path='/js/main.js') }}?v=dashboard-item-images">
+            src="{{ url_for('static', path='/js/main.js') }}?v=food-card-reset">
     </script>
 
     <script defer
@@ -105,12 +105,6 @@
                         "/",
                         "dashboard",
                         "ダッシュボード"
-                    ),
-                    (
-                        "builder",
-                        "/builder",
-                        "builder",
-                        "防災用品の構成"
                     )
                 ]
             ),

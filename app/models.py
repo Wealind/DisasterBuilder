@@ -5,6 +5,7 @@ from sqlalchemy import (
     Float,
     Boolean,
     ForeignKey,
+    CheckConstraint,
 )
 
 from sqlalchemy.orm import relationship
@@ -108,3 +109,12 @@ class Product(Base):
     is_active = Column(Boolean, nullable=False, default=True)
 
     item = relationship("Item")
+
+class ProductFoodComponent(Base):
+    __tablename__ = "product_food_components"
+    __table_args__ = (CheckConstraint("quantity > 0"),)
+
+    product_id = Column(Integer, ForeignKey("products.id", ondelete="CASCADE"), primary_key=True)
+    item_id = Column(Integer, ForeignKey("items.id"), primary_key=True)
+    quantity = Column(Float, nullable=False)
+    evidence = Column(String(1000), nullable=False)

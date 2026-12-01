@@ -19,7 +19,7 @@
 <div class="card">
 
     <div class="metric-label">
-        概算購入金額
+        購入予定金額（家庭全体）
     </div>
 
     <div class="metric-value"
@@ -32,15 +32,24 @@
 
 <div class="card">
 
-    <div class="toolbar">
-
-        <h2>不足用品一覧</h2>
-
-        <a href="/builder"
-           class="button button-outline">
-            構成を変更
-        </a>
-
+    <h2>購入予定と必要用品</h2>
+    <div class="toolbar purchase-filters">
+        <select id="shopping-scope" aria-label="備えの区分">
+            <option value="all">すべて</option>
+            <option value="home">自宅備蓄</option>
+            <option value="go">非常持ち出し</option>
+        </select>
+        <select id="shopping-view" aria-label="表示する用品">
+            <option value="shopping">購入予定・不足用品</option>
+            <option value="selected">商品選択済み</option>
+            <option value="short">不足用品のみ</option>
+            <option value="all">すべての必要用品</option>
+        </select>
+        <select id="shopping-category" aria-label="カテゴリ"><option value="all">すべてのカテゴリ</option></select>
+        <select id="shopping-sort" aria-label="並び順">
+            <option value="category">カテゴリ順</option>
+            <option value="priority">優先度順</option>
+        </select>
     </div>
 
     <div id="shopping-items">

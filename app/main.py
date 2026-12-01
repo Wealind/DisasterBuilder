@@ -2,9 +2,10 @@ import math
 
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import urlencode
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -249,13 +250,11 @@ def dashboard(request: Request):
 # 防災用品の構成
 # ========================================
 
-@app.get("/builder", response_class=HTMLResponse)
+@app.get("/builder", include_in_schema=False)
 def builder(request: Request):
-
-    return render_page(
-        request,
-        "builder"
-    )
+    params = {key: value for key, value in request.query_params.items()
+              if key in {"item", "storage", "category", "missing", "sort"}}
+    return RedirectResponse(f"/shopping?{urlencode({**params, 'view': 'all'})}")
 
 
 # ========================================

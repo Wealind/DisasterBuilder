@@ -225,4 +225,4 @@ class ImportTests(unittest.TestCase):
         self.assertEqual(fetch.call_count, 2)
         self.assertEqual(report["interruption"]["keyword"], search_plan(VARIATIONS)[1]["keyword"])
         self.assertEqual(len(report["products"]), 1)
-        self.assertEqual(report["summary"]["非常食"]["fetched"], 0)
+        self.assertEqual(report["summary"]["主食"]["fetched"], 0)

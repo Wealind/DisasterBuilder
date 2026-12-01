@@ -27,7 +27,7 @@ SCHEMA_VERSION = 1
 PRODUCT_FIELDS = {
     "item", "keyword", "asin", "name", "price", "quantity", "unit", "image_url", "product_url",
     "brand", "status", "reason", "sources", "observed_at", "price_observed_at", "latest_price_status",
-    "availability", "meal_verification",
+    "availability", "meal_verification", "food_components",
 }
 
 
@@ -90,6 +90,8 @@ def _merge_product(products, row):
     if previous.get("meal_verification") and row.get("name") == previous.get("name") and not row.get("meal_verification"):
         for key in ("meal_verification", "quantity", "status", "reason", "unit"):
             result[key] = previous[key]
+    if previous.get("food_components") and same_item and row.get("name") == previous.get("name") and not result.get("food_components"):
+        result["food_components"] = previous["food_components"]
     result["sources"] = sources
     for key in ("image_url", "product_url", "brand"):
         result[key] = (row.get(key) or previous.get(key)) if newer else (previous.get(key) or row.get(key))
@@ -339,7 +341,7 @@ def main() -> int:
         item: tuple(v for v in variations if not args.variation or v.id == args.variation)
         for item, variations in VARIATIONS.items()
         if (not args.item or item in args.item)
-        and (item != "ペットフード" or args.item or args.variation)
+        and (item not in {"ペットフード", "非常食"} or args.item or args.variation)
     }
     scope = {item: variations for item, variations in scope.items() if variations}
     if not scope:

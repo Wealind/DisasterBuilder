@@ -1,7 +1,9 @@
 import math
+import re
 
 from app.database import SessionLocal
-from app.models import Category, Item, Product
+from app.models import Category, Item, Product, ProductFoodComponent
+from app.products.product_quantity import FOOD_TYPES, food_types, food_product_kind, normalize_title
 from app.products.product_selector import product_specifications
 
 
@@ -47,6 +49,19 @@ def calculate_quantity(
         )
 
     return math.ceil(quantity)
+
+
+def food_details(name, components):
+    title = normalize_title(name)
+    evidence = " ".join(row["evidence"] for row in components.values())
+    matches = re.findall(r"(?<![\d.])\d+(?:\.\d+)?年(?:間)?(?:\d+か月)?(?:長期)?保存|\d+(?:\.\d+)?\s*(?:g|ml)(?![a-z])", title + " " + evidence)
+    if re.search(r"調理不要|水不要|そのまま食べられる|加熱不要", title):
+        matches.append("調理不要・そのままの記載あり")
+    if re.search(r"水またはお湯|水かお湯|水または湯|水で戻", title):
+        matches.append("水・お湯の調理表記あり")
+    elif re.search(r"お湯で|お湯を注|熱湯|湯せん|湯煎|電子レンジ", title):
+        matches.append("お湯・加熱の調理表記あり")
+    return list(dict.fromkeys(matches))
 
 
 def calculate_supplies(
@@ -113,14 +128,19 @@ def calculate_supplies(
             .all()
         )
 
+        item_names = {item.id: item.name for item in items}
+        legacy_food_id = db.query(Item.id).filter(Item.name == "非常食", Item.is_active.is_(False)).scalar()
+        food_components = {}
+        for component in db.query(ProductFoodComponent).all():
+            food_components.setdefault(component.product_id, {})[component.item_id] = {
+                "quantity": component.quantity, "evidence": component.evidence,
+                "item": item_names.get(component.item_id),
+            }
+
         products_by_item = {}
-
         for product in products:
-
-            products_by_item.setdefault(
-                product.item_id,
-                [],
-            ).append(product)
+            for item_id in set(food_components.get(product.id, {})) | {product.item_id}:
+                products_by_item.setdefault(item_id, []).append(product)
 
         results = []
 
@@ -295,14 +315,14 @@ def calculate_supplies(
             has_real_products = any(product.asin is not None for product in candidates)
 
             for product in candidates:
-
-                packages = math.ceil(
-                    shortage / product.quantity_per_package
-                )
+                components = food_components.get(product.id, {})
+                food = item.name in FOOD_TYPES
+                quantity = (components.get(item.id, {}).get("quantity", 0) if food else product.quantity_per_package)
+                packages = math.ceil(shortage / quantity) if quantity else 0
 
                 purchase_quantity = (
                     packages
-                    * product.quantity_per_package
+                    * quantity
                 )
 
                 subtotal = None
@@ -314,11 +334,8 @@ def calculate_supplies(
                         packages * product.price
                     )
 
-                    unit_price = round(
-                        product.price
-                        / product.quantity_per_package,
-                        2,
-                    )
+                    if quantity:
+                        unit_price = round(product.price / quantity, 2)
 
                 product_options.append({
 
@@ -327,14 +344,21 @@ def calculate_supplies(
 
                     "asin": product.asin,
                     "brand": product.brand,
-                    "specifications": product_specifications(item.name, product.name, product.quantity_per_package)
+                    "specifications": product_specifications(item.name, product.name, quantity)
                     if product.asin is not None else [],
+                    **({
+                        "food_types": food_types(item.name, product.name + " " + components.get(item.id, {}).get("evidence", "")) or (["その他の主食"] if item.name == "主食" and quantity else []),
+                        "package_kind": food_product_kind(product.name, len(components)),
+                        "food_components": components,
+                        "billing_item_id": product.item_id,
+                        "original_quantity": product.quantity_per_package,
+                        "food_details": food_details(product.name, components),
+                    } if food else {}),
 
                     "image_url": product.image_url,
                     "url": product.product_url,
 
-                    "quantity_per_package":
-                        product.quantity_per_package,
+                    "quantity_per_package": quantity,
 
                     "price": product.price,
                     "unit_price": unit_price,
@@ -354,7 +378,7 @@ def calculate_supplies(
                     "volume_l": product.volume_l,
 
                     "is_sample": product.asin is None,
-                    "selectable": not has_real_products or product.asin is not None,
+                    "selectable": (not food or quantity > 0) and (not has_real_products or product.asin is not None),
                 })
 
             # ====================================
@@ -380,7 +404,7 @@ def calculate_supplies(
 
             if shortage > 0:
 
-                if product_data is not None:
+                if product_data is not None and product_data.get("billing_item_id", item.id) == item.id:
 
                     if product_data["subtotal"] is not None:
 
@@ -442,6 +466,7 @@ def calculate_supplies(
                     item.priority or "recommended",
 
                 "condition_type": condition,
+                "recommended_food": item.name in FOOD_TYPES and item.name != "主食",
 
                 "product": product_data,
 
@@ -498,6 +523,7 @@ def calculate_supplies(
             "storage_type": storage_type,
 
             "items": results,
+            "legacy_food_id": legacy_food_id,
 
             "total_price": (
                 None if has_unpriced_items

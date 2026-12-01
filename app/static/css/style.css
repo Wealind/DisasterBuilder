@@ -2426,6 +2426,8 @@ body {
    商品候補カード
 ======================================== */
 
+.plan-option-card[hidden] { display: none; }
+
 .plan-option-card {
     border: 1px solid #d8e3d8;
     background: white;
@@ -2585,6 +2587,21 @@ body {
 /* ========================================
    購入リスト
 ======================================== */
+
+.purchase-filters {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin: 12px 0;
+    gap: 8px;
+}
+.purchase-filters select { min-width: 0; }
+@media (max-width: 768px) {
+    .purchase-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.purchase-inventory-scopes { margin: 8px 0; color: var(--muted); font-size: 13px; line-height: 1.7; }
+.purchase-inventory-scopes a { color: var(--primary); text-decoration: underline; }
+.purchase-current-scope { font-weight: 700; }
+.bp-purchase-link { margin-inline-start: 8px; color: var(--primary); text-decoration: underline; }
 
 .shopping-plan-card {
     background: white;
