@@ -1,6 +1,7 @@
 import math
 import re
 
+from app.stock_master import (BY_NAME, EXTERNAL, GO_HOUSEHOLD_ITEMS, LEGACY_NAMES, SHARED, battery_product_spec, battery_rows, count_value, management_status, scope_rule, source_details, summarize_readiness)
 from app.database import SessionLocal
 from app.models import Category, Item, Product, ProductFoodComponent
 from app.products.product_quantity import FOOD_TYPES, food_types, food_product_kind, normalize_title
@@ -80,8 +81,15 @@ def calculate_supplies(
     sort_by: str = "category",
     selected_products: dict | None = None,
     registered_backpacks: int | None = None,
+    managed_items: dict | None = None,
+    stock_settings: dict | None = None,
+    stock_details: dict | None = None,
 ):
 
+    managed_items = managed_items or {}
+    household = {"infants": infants, "seniors": seniors, "pets": pets}
+    stock_settings = stock_settings or {}
+    stock_details = stock_details or {}
     people = adults + children
 
     owned = owned or {}
@@ -128,7 +136,9 @@ def calculate_supplies(
             .all()
         )
 
+        standard_master = any(item.name == "給水袋・ポリタンク" for item in items)
         item_names = {item.id: item.name for item in items}
+        first_aid_id = next((item.id for item in items if item.name == "救急セット"), None)
         legacy_food_id = db.query(Item.id).filter(Item.name == "非常食", Item.is_active.is_(False)).scalar()
         food_components = {}
         for component in db.query(ProductFoodComponent).all():
@@ -154,7 +164,12 @@ def calculate_supplies(
         unknown_weight_count = 0
         unknown_volume_count = 0
 
-        for item in items:
+        supplemental = db.query(Item).filter_by(name="絆創膏", is_active=False).first() if standard_master else None
+        def managed_scope(row, scope, item_id, state, priority, has_stock=False):
+            return management_status(row, scope, item_id, managed_items, household, stock_settings, state, priority, has_stock)
+
+        item_ids = {item.name: item.id for item in items}
+        for item in items + ([supplemental] if supplemental is not None and storage_type == "all" else []):
 
             condition = item.condition_type or "all"
 
@@ -163,7 +178,8 @@ def calculate_supplies(
                 0,
             )
 
-            if target_count <= 0:
+            master = BY_NAME.get(item.name) if standard_master else None
+            if not master and target_count <= 0:
                 continue
 
             item_storage = item.storage_type or "home"
@@ -174,9 +190,9 @@ def calculate_supplies(
 
             home_required = 0
 
-            if item_storage in ("home", "both"):
+            if not master and item_storage in ("home", "both"):
 
-                home_required = calculate_quantity(
+                home_required = 0 if item is supplemental else calculate_quantity(
                     item.calculation_type,
                     item.quantity_per_person_day,
                     item.fixed_quantity,
@@ -190,9 +206,9 @@ def calculate_supplies(
 
             go_required = 0
 
-            if item_storage in ("go", "both"):
+            if not master and item_storage in ("go", "both"):
 
-                go_required = calculate_quantity(
+                go_required = 0 if item is supplemental else calculate_quantity(
                     item.go_calculation_type
                     or item.calculation_type,
 
@@ -208,6 +224,26 @@ def calculate_supplies(
                     go_days,
                 )
 
+            home_state = go_state = "out"
+            home_priority = go_priority = None
+            home_unit = go_unit = item.unit
+            if master:
+                home_required, home_state, home_priority, home_unit = scope_rule(master, "home", people, days, infants, pets, stock_settings)
+                go_required, go_state, go_priority, go_unit = scope_rule(
+                    master, "go", people, go_days, infants, pets, stock_settings, backpacks=registered_backpacks
+                )
+                if item.name == "主食":
+                    for other_name in ("離乳食", "介護食"):
+                        other = BY_NAME[other_name]
+                        for scope, duration in (("home", days), ("go", go_days)):
+                            target, state, priority, _ = scope_rule(other, scope, people, duration, infants, pets, stock_settings)
+                            if not managed_scope(other, scope, item_ids.get(other_name), state, priority)["managed"]:
+                                continue
+                            if scope == "home":
+                                home_required = max(0, home_required - target)
+                            else:
+                                go_required = max(0, go_required - target)
+
             # ====================================
             # 持ち出し重量・容量
             # ====================================
@@ -215,7 +251,10 @@ def calculate_supplies(
             go_weight = None
             go_volume = None
 
-            if go_required > 0:
+            if master and not managed_scope(master, "go", item.id, go_state, go_priority)["managed"]:
+                go_required = 0
+
+            if go_required > 0 and item.name not in EXTERNAL:
 
                 if item.weight_kg is not None:
 
@@ -257,35 +296,76 @@ def calculate_supplies(
             if item.name == "防災リュック" and registered_backpacks is not None:
                 go_owned = registered_backpacks
 
+            management = {}
+            raw_home_owned, raw_go_owned = home_owned, go_owned
+            batteries = {}
+            shared_owned = 0
+            if master:
+                details = stock_details.get(str(item.id), {})
+                if item.name == "救急セット":
+                    home_owned = count_value(details.get("home", {}).get("verified"))
+                    go_owned = count_value(details.get("go", {}).get("verified"))
+                if item.name == "乾電池":
+                    config = stock_settings.get(item.name, {})
+                    for scope in ("home", "go"):
+                        batteries[scope] = battery_rows(config, details.get(scope, {}).get("specs", {}), scope)
+                    home_required, go_required = (sum(row["required"] for row in batteries[scope]) for scope in ("home", "go"))
+                    home_owned, go_owned = (sum(row["owned"] for row in batteries[scope]) for scope in ("home", "go"))
+                    if config.get("enabled") is not False:
+                        home_state, go_state = ("active" if required else "unset" for required in (home_required, go_required))
+                    else:
+                        home_required = go_required = 0
+                        batteries = {}
+                if item.name == "ティッシュペーパー":
+                    required_unit = details.get("go", {}).get("unit")
+                    go_owned = count_value(required_unit) if required_unit is not None else 0
+                if item.name in SHARED:
+                    shared_owned = min(home_owned, count_value(details.get("home", {}).get("portable")))
+                    go_owned += shared_owned
+
+                management = {
+                    "home": managed_scope(master, "home", item.id, home_state, home_priority,
+                                          bool(raw_home_owned or details.get("home", {}).get("has_stock"))),
+                    "go": managed_scope(master, "go", item.id, go_state, go_priority,
+                                        bool(raw_go_owned or details.get("go", {}).get("has_stock"))),
+                }
+                if not management["home"]["managed"]:
+                    home_required, home_state = 0, "unmanaged"
+                    for row in batteries.get("home", []):
+                        row["required"] = row["shortage"] = 0
+                if not management["go"]["managed"]:
+                    go_required, go_state = 0, "unmanaged"
+                    for row in batteries.get("go", []):
+                        row["required"] = row["shortage"] = 0
+
+            home_shortage = max(0, home_required - home_owned)
+            go_shortage = max(0, go_required - go_owned)
+            if batteries:
+                home_shortage, go_shortage = (sum(row["shortage"] for row in batteries[scope]) for scope in ("home", "go"))
+
             # ====================================
             # 表示対象
             # ====================================
 
             if storage_type == "home":
 
-                if home_required <= 0:
+                if not (management.get("home", {}).get("visible") or home_required or home_state == "unset" or home_owned):
                     continue
 
                 required = home_required
                 owned_quantity = home_owned
 
-                shortage = max(
-                    0,
-                    home_required - home_owned
-                )
+                shortage = home_shortage
 
             elif storage_type == "go":
 
-                if go_required <= 0:
+                if not (management.get("go", {}).get("visible") or go_required or go_state == "unset" or go_owned):
                     continue
 
                 required = go_required
                 owned_quantity = go_owned
 
-                shortage = max(
-                    0,
-                    go_required - go_owned
-                )
+                shortage = go_shortage
 
             else:
 
@@ -297,10 +377,7 @@ def calculate_supplies(
                     home_owned + go_owned
                 )
 
-                shortage = (
-                    max(0, home_required - home_owned)
-                    + max(0, go_required - go_owned)
-                )
+                shortage = home_shortage + go_shortage
 
             # ====================================
             # 商品候補の計算
@@ -344,7 +421,9 @@ def calculate_supplies(
 
                     "asin": product.asin,
                     "brand": product.brand,
-                    "specifications": product_specifications(item.name, product.name, quantity)
+                    "first_aid_parts": [part for part in ("絆創膏", "ガーゼ", "包帯", "医療用テープ", "消毒用品", "はさみ", "ピンセット") if part in product.name] if item.name == "救急セット" else [],
+                    "battery_spec": battery_product_spec(product.name) if item.name == "乾電池" else None,
+                    "specifications": product_specifications(LEGACY_NAMES.get(item.name, item.name), product.name, quantity)
                     if product.asin is not None else [],
                     **({
                         "food_types": food_types(item.name, product.name + " " + components.get(item.id, {}).get("evidence", "")) or (["その他の主食"] if item.name == "主食" and quantity else []),
@@ -428,7 +507,22 @@ def calculate_supplies(
                 "id": item.id,
                 "category": item.category.name,
                 "name": item.name,
-                "unit": item.unit,
+                "unit": go_unit if storage_type == "go" else home_unit,
+                "home_unit": home_unit,
+                "go_unit": go_unit,
+                "home_priority": home_priority,
+                "go_priority": go_priority,
+                "home_state": home_state,
+                "go_state": go_state,
+                "basis": master.basis if master else None,
+                "sources": source_details(master) if master else [],
+                "home_rule": master.home if master else None,
+                "go_rule": master.go if master else None,
+                "go_household": bool(master and item.name in GO_HOUSEHOLD_ITEMS),
+                "external": item.name in EXTERNAL,
+                "management": management,
+                "supplemental": item is supplemental,
+                "supplements_item_id": first_aid_id if item is supplemental else None,
 
                 "quantity": required,
                 "owned": owned_quantity,
@@ -440,13 +534,11 @@ def calculate_supplies(
                 "home_owned": home_owned,
                 "go_owned": go_owned,
 
-                "home_shortage": max(
-                    0, home_required - home_owned
-                ),
-
-                "go_shortage": max(
-                    0, go_required - go_owned
-                ),
+                "home_shortage": home_shortage,
+                "go_shortage": go_shortage,
+                "battery_rows": batteries,
+                "shareable": bool(master and item.name in SHARED),
+                "shared_owned": shared_owned,
 
                 "go_weight": (
                     round(go_weight, 3)
@@ -463,10 +555,12 @@ def calculate_supplies(
                 "storage_type": item_storage,
 
                 "priority":
-                    item.priority or "recommended",
+                    (go_priority if storage_type == "go" else home_priority or go_priority) or item.priority or "recommended",
 
                 "condition_type": condition,
-                "recommended_food": item.name in FOOD_TYPES and item.name != "主食",
+                "recommended_food": item.name in FOOD_TYPES and (
+                    (home_priority or go_priority) == "recommended" if master else item.name != "主食"
+                ),
 
                 "product": product_data,
 
@@ -482,12 +576,11 @@ def calculate_supplies(
             results.sort(
                 key=lambda item: (
 
-                    item["shortage"] <= 0,
-
                     PRIORITY_ORDER.get(
                         item["priority"],
                         99,
                     ),
+                    item["shortage"] <= 0,
                 )
             )
 
@@ -523,6 +616,7 @@ def calculate_supplies(
             "storage_type": storage_type,
 
             "items": results,
+            "readiness": summarize_readiness(results) if standard_master else None,
             "legacy_food_id": legacy_food_id,
 
             "total_price": (

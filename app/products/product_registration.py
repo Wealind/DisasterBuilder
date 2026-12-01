@@ -1,6 +1,7 @@
 from sqlalchemy import func, select, update
 
 from app.products.amazon_scraper import canonical_product_url
+from app.stock_master import LEGACY_NAMES
 from app.models import Item, Product, ProductFoodComponent
 from app.products.product_quantity import FOOD_TYPES, UNITS
 
@@ -28,14 +29,15 @@ def register_products(session_factory, products, associate_tag):
         names.update(FOOD_TYPES)
     if not names:
         return report
+    current_names = {old: new for new, old in LEGACY_NAMES.items()}
     with session_factory.begin() as session:
         items = {
             item.name: item for item in session.scalars(
-                select(Item).where(Item.name.in_(names)).order_by(Item.id).with_for_update()
+                select(Item).where(Item.name.in_(names | {current_names.get(name, name) for name in names})).order_by(Item.id).with_for_update()
             )
         }
         for row in products:
-            item = items.get(row["item"])
+            item = items.get(current_names.get(row["item"], row["item"])) or items.get(row["item"])
             if not item or not item.is_active or item.unit != UNITS[row["item"]]:
                 report["conflicts"].append({"asin": row["asin"], "reason": "有効な品目または管理単位を確認できない"})
                 continue

@@ -21,7 +21,8 @@ if (!Array.isArray(stockData.managedIds)) {
 }
 
 let stockItems = [];
-let stockManagementItem = null;
+let stockCatalog = [];
+let stockSupplemental = [];
 let stockEditState = null;
 
 
@@ -170,6 +171,7 @@ function stockPhysicalQuantity(itemId) {
 
 
 function stockShortage(item) {
+    if (item.basis && ["乾電池", "救急セット"].includes(item.name)) return item.home_shortage;
 
     return Math.max(
         0,
@@ -367,13 +369,14 @@ function stockCreateProgress(value, required) {
 // ========================================
 
 function stockMatchesFilter(item, filter) {
+    if (["essential", "recommended", "optional"].includes(filter)) return item.home_priority === filter;
 
     if (filter === "all") {
         return true;
     }
 
-    if (filter === "short") {
-        return stockShortage(item) > 0;
+    if (filter === "short" || filter.startsWith("short-")) {
+        return stockShortage(item) > 0 && (filter === "short" || filter === `short-${item.home_priority || item.priority}`);
     }
 
     return stockGetLots(item.id).some(lot => {
@@ -404,14 +407,21 @@ function stockMatchesFilter(item, filter) {
 
 function stockRenderMetrics() {
 
-    const readiness = stockItems.filter(item => !item.recommended_food);
-    const total = readiness.length;
-
-    const completed = readiness.filter(
-        item => stockShortage(item) <= 0
-    ).length;
-
-    const shortage = total - completed;
+    for (const priority of ["essential", "recommended"]) {
+        const required = stockItems.filter(item => item.basis
+            ? item.home_state === "active" && item.home_priority === priority
+            : (item.priority || "recommended") === priority);
+        const completed = required.filter(item => stockShortage(item) <= 0).length;
+        const total = required.length;
+        const rate = total ? completed / total * 100 : 0;
+        const prefix = `stock-${priority}`;
+        setText(`${prefix}-completed`, String(completed));
+        setText(`${prefix}-required`, `/ ${total}種類`);
+        setText(`${prefix}-shortage`, `残り${total - completed}種類`);
+        const progress = byId(`${prefix}-progress`);
+        progress.setAttribute("aria-valuenow", String(Math.round(rate)));
+        progress.firstElementChild.style.width = `${rate}%`;
+    }
 
     const lots = stockItems.flatMap(
         item => stockGetLots(item.id)
@@ -437,21 +447,6 @@ function stockRenderMetrics() {
     }).length;
 
     setText(
-        "stock-completed",
-        String(completed)
-    );
-
-    setText(
-        "stock-required-types",
-        `/ ${total}種類`
-    );
-
-    setText(
-        "stock-shortage",
-        `残り${shortage}種類`
-    );
-
-    setText(
         "stock-expired",
         String(expired)
     );
@@ -465,13 +460,6 @@ function stockRenderMetrics() {
         "stock-unknown",
         String(unknown)
     );
-
-    const rate = total > 0
-        ? completed / total * 100
-        : 0;
-
-    byId("stock-preparation-progress")
-        .style.width = `${rate}%`;
 
     stockUpdateMetricSelection();
 }
@@ -774,13 +762,15 @@ function stockCreateNotice(item) {
 
 function stockCreateCard(item) {
     const owned = stockValidQuantity(item.id);
-    const shortage = stockShortage(item);
+    const priority = item.basis ? item.home_priority : item.priority;
+    const labelStatus = item.home_state === "unset" ? "unset" : priority;
+    const priorityLabel = { essential: "必須", recommended: "推奨", optional: "任意", unset: "必要性未確認" }[labelStatus] || "対象外";
     const lots = stockGetLots(item.id);
     const card = createElement("button", "bp-item-card stock-item-card");
     card.type = "button";
     card.id = `stock-card-${item.id}`;
     card.dataset.category = getCategoryDesign(item.category).key;
-    card.dataset.state = shortage <= 0 ? "complete" : lots.length ? "registered" : "empty";
+
     card.classList.toggle("has-expired", lots.some(lot => stockLotStatus(lot) === "expired"));
     card.classList.toggle("has-expiring", lots.some(lot => stockLotStatus(lot) === "soon"));
     card.append(
@@ -788,8 +778,7 @@ function stockCreateCard(item) {
         createElement("span", "bp-item-name", item.name),
         createElement("span", "bp-item-quantity", `${format(owned)} / ${format(item.home_required)}${item.unit}`),
         stockCreateProgress(owned, item.home_required),
-        createElement("span", "stock-item-status",
-            (item.recommended_food ? "推奨 · " : "") + (shortage <= 0 ? "準備完了" :  `${lots.length ? "登録済み" : "未登録"} · あと${format(shortage)}${item.unit}`))
+        createElement("span", `stock-item-priority ${labelStatus || ""}`, priorityLabel)
     );
     card.addEventListener("click", () => stockOpenManagement(item));
     return card;
@@ -802,37 +791,13 @@ function stockSupplyImage(item, className) {
 }
 
 function stockOpenManagement(item) {
-    stockManagementItem = item;
-    stockRenderManagement();
-    byId("stock-management").showModal();
+    openPurchasePlanForItem(item.id, "home", null, "owned");
 }
 
-function stockRenderManagement() {
-    const item = stockManagementItem;
+function stockRenderManagement(item, container) {
     const lots = stockGetLots(item.id);
-    const dialog = byId("stock-management");
-    const heading = createElement("div", "bp-management-heading");
-    const close = createElement("button", "bp-management-close", "×");
-    close.type = "button";
-    close.setAttribute("aria-label", "閉じる");
-    close.addEventListener("click", () => dialog.close());
-    const title = createElement("h2", "", item.name);
-    title.id = "stock-management-title";
-    heading.append(title, close);
-
-    const overview = createElement("div", "bp-management-overview");
-    const summary = createElement("div", "bp-management-summary");
-    const metrics = createElement("div", "stock-management-quantities");
-    for (const [label, quantity] of [
-        ["必要", item.home_required], ["所有", stockValidQuantity(item.id)], ["不足", stockShortage(item)]
-    ]) {
-        const metric = createElement("div");
-        metric.append(createElement("span", "stock-muted", label), createElement("strong", "", `${format(quantity)}${item.unit}`));
-        metrics.appendChild(metric);
-    }
-    summary.append(metrics, stockCreateProgress(stockValidQuantity(item.id), item.home_required));
-    overview.append(stockSupplyImage(item, "bp-management-image"), summary);
-
+    const supplemental = stockSupplemental.filter(row => row.supplements_item_id === item.id)
+        .flatMap(row => stockGetLots(row.id).map(lot => ({ row, lot })));
     const section = createElement("div", "stock-lots");
     const sectionHeading = createElement("div", "stock-lots-heading");
     sectionHeading.append(
@@ -843,24 +808,46 @@ function stockRenderManagement() {
     if (!lots.length) section.appendChild(createElement("p", "stock-muted", "備蓄は未登録です。"));
     [...lots].sort((a, b) => (a.expiry || "9999").localeCompare(b.expiry || "9999"))
         .forEach(lot => section.appendChild(stockCreateLotRow(item, lot)));
+    if (supplemental.length) {
+        section.append(createElement("p", "muted", "絆創膏の既存記録（救急セットの補充品）"));
+        for (const { row, lot } of supplemental) {
+            section.append(createElement("p", "muted", `${lot.productName || row.name} ${format(lot.quantity)}${row.unit}`));
+        }
+    }
     const notice = stockCreateNotice(item);
     if (notice) section.appendChild(notice);
 
     const footer = createElement("div", "bp-management-footer");
-    const purchase = createPurchasePlanButton(item, "home");
-    if (purchase) footer.appendChild(purchase);
-    footer.appendChild(stockButton("閉じる", () => dialog.close()));
-    dialog.replaceChildren(heading, overview, section, footer);
+    const remove = createRemoveManagedButton(item, "home", refreshItemDetailsPage);
+    if (remove) footer.append(remove);
+    const rule = item.basis ? createStockRuleDetails(item, "home", lots, async () => {
+        await refreshItemDetailsPage();
+    }) : null;
+    container.replaceChildren(...(rule ? [rule] : []), section, footer);
 }
 
 // ========================================
 // 画面描画
 // ========================================
 
-function stockRender() {
+async function stockRefreshManagement() {
+    const result = await fetchCalculation();
+    stockCatalog = result.items;
+    stockItems = managedStockItems(stockCatalog, "home");
+    stockMigrate(stockItems);
+    if (byId("stock-items")) stockRender();
+}
+
+function stockRender(initialCategory = null) {
     stockRenderMetrics();
     const container = byId("stock-items");
-    const category = byId("stock-category").value;
+    const categorySelect = byId("stock-category");
+    const selectedCategory = typeof initialCategory === "string" ? initialCategory : categorySelect.value;
+    const categories = [...new Set(stockItems.map(item => item.category))];
+    categorySelect.replaceChildren(new Option("すべてのカテゴリ", "all"),
+        ...categories.map(name => new Option(name, name)));
+    categorySelect.value = categories.includes(selectedCategory) ? selectedCategory : "all";
+    const category = categorySelect.value;
     const filter = byId("stock-filter").value;
     const groups = new Map();
 
@@ -911,7 +898,7 @@ function stockFoodBundles(item) {
 }
 
 function stockUpdateUnit({ preserveBundle = false } = {}) {
-    const item = stockItems.find(row => String(row.id) === byId("stock-item").value);
+    const item = stockCatalog.find(row => String(row.id) === byId("stock-item").value);
     const select = byId("stock-food-bundle");
     const bundles = stockFoodBundles(item);
     if (!preserveBundle) {
@@ -943,10 +930,15 @@ function stockUpdateExpiryField() {
 function stockOpenDialog(
     mode,
     itemId = null,
-    lotId = null
+    lotId = null,
+    arrival = null
 ) {
 
     const form = byId("stock-form");
+    if (mode === "add" && itemId !== null) {
+        const ids = new Set([String(itemId), ...Object.keys(arrival?.product.food_components || {})]);
+        stockMigrate(stockCatalog.filter(item => ids.has(String(item.id))));
+    }
 
     form.reset();
 
@@ -955,7 +947,8 @@ function stockOpenDialog(
     stockEditState = {
         mode,
         itemId,
-        lotId
+        lotId,
+        arrival
     };
 
     const lot = stockData.lots.find(
@@ -982,7 +975,9 @@ function stockOpenDialog(
 
     select.replaceChildren();
 
-    stockItems.forEach(item => {
+    const candidates = stockItems.some(row => row.id === itemId) || !itemId
+        ? stockItems : [...stockItems, ...stockCatalog.filter(row => row.id === itemId)];
+    candidates.forEach(item => {
 
         const option = createElement(
             "option",
@@ -1010,7 +1005,7 @@ function stockOpenDialog(
 
     const quantity = byId("stock-quantity");
 
-    quantity.readOnly = deleting;
+    quantity.readOnly = deleting || Boolean(arrival);
     quantity.value = deleting ? lot.quantity : consuming
 
         ? Math.min(1, Number(lot.quantity))
@@ -1027,7 +1022,8 @@ function stockOpenDialog(
     }
 
     byId("stock-name").value =
-        lot?.name || "";
+        arrival?.product.name || lot?.name || "";
+    if (arrival) quantity.value = arrival.packages * arrival.product.quantity_per_package;
 
     byId("stock-purchased").value =
         lot?.purchased || "";
@@ -1073,6 +1069,7 @@ function stockOpenDialog(
     );
 
     stockUpdateUnit();
+    byId("stock-food-bundle-field").hidden ||= Boolean(arrival);
 
     stockUpdateExpiryField();
 
@@ -1084,7 +1081,7 @@ function stockOpenDialog(
 // 登録・編集・消費・廃棄
 // ========================================
 
-function stockSubmit(event) {
+async function stockSubmit(event) {
 
     event.preventDefault();
 
@@ -1097,9 +1094,7 @@ function stockSubmit(event) {
         const itemId =
             byId("stock-item").value;
 
-        const item = stockItems.find(
-            item => String(item.id) === itemId
-        );
+        const item = stockCatalog.find(item => String(item.id) === itemId);
 
         if (!item || !state) {
 
@@ -1249,7 +1244,11 @@ function stockSubmit(event) {
             } else {
 
                 const bundle = stockFoodBundles(item).find(product => String(product.id) === byId("stock-food-bundle").value);
-                if (bundle) {
+                if (state.arrival) {
+                    const received = receivedProductLots(after, state.arrival);
+                    after = received.find(lot => lot.itemId === itemId);
+                    additionalLots = received.filter(lot => lot.itemId !== itemId);
+                } else if (bundle) {
                     if (!Number.isInteger(quantity)) throw new Error("セット数は整数で入力してください。");
                     const groupId = after.id;
                     const lots = Object.entries(bundle.food_components).map(([componentId, component]) => ({
@@ -1304,11 +1303,9 @@ function stockSubmit(event) {
         }
         next.managedIds = [...new Set([...next.managedIds, itemId, ...additionalLots.map(lot => lot.itemId)])];
 
-        stockSave(next);
-
+        saveReceivedInventory(state.arrival, () => stockSave(next), [after, ...additionalLots]);
         byId("stock-dialog").close();
-        stockRender();
-        if (byId("stock-management").open) stockRenderManagement();
+        await refreshItemDetailsPage();
 
     } catch (error) {
 
@@ -1330,48 +1327,17 @@ async function initStock() {
 
         const result = await fetchCalculation();
 
-        stockItems = result.items.filter(
-            item => item.home_required > 0
-        );
+        stockSupplemental = result.items.filter(item => item.supplemental);
+        stockMigrate(stockSupplemental);
+        stockCatalog = result.items;
+        stockItems = managedStockItems(stockCatalog, "home");
 
         // 既存の所有数量を初回のみ引き継ぐ
 
         stockMigrate(stockItems);
 
-        const categories = [
-
-            ...new Set(
-
-                stockItems.map(
-                    item => item.category
-                )
-            )
-        ];
-
-        const categorySelect =
-            byId("stock-category");
-
-        categories.forEach(category => {
-
-            const option = createElement(
-                "option",
-                "",
-                category
-            );
-
-            option.value = category;
-
-            categorySelect.appendChild(option);
-        });
-
-
         byId("stock-category").addEventListener("change", stockRender);
         byId("stock-filter").addEventListener("change", stockRender);
-        byId("stock-management").addEventListener("close", () => {
-            const card = byId(`stock-card-${stockManagementItem?.id}`);
-            (card || byId("stock-filter")).focus();
-        });
-
         // =================================
         // 上部集計クリック
         // =================================
@@ -1395,37 +1361,15 @@ async function initStock() {
         // 登録ダイアログ
         // =================================
 
+        byId("stock-add-managed-item").addEventListener("click", () =>
+            openManagedStockPicker(stockCatalog, "home", null, stockRefreshManagement));
+
         byId("stock-add").addEventListener(
 
             "click",
 
             () => stockOpenDialog("add")
         );
-
-        byId("stock-item").addEventListener(
-            "change",
-            stockUpdateUnit
-        );
-
-        byId("stock-food-bundle").addEventListener("change", () => stockUpdateUnit({ preserveBundle: true }));
-
-        byId("stock-expiry-mode").addEventListener(
-            "change",
-            stockUpdateExpiryField
-        );
-
-        byId("stock-form").addEventListener(
-            "submit",
-            stockSubmit
-        );
-
-        byId("stock-cancel").addEventListener(
-
-            "click",
-
-            () => byId("stock-dialog").close()
-        );
-
 
         // =================================
         // URLパラメータ
@@ -1439,8 +1383,7 @@ async function initStock() {
         if (["short", "expired", "soon", "unknown"].includes(params.get("filter"))) {
             byId("stock-filter").value = params.get("filter");
         }
-        if (categories.includes(params.get("category"))) categorySelect.value = params.get("category");
-        stockRender();
+        stockRender(params.get("category"));
         if (target) stockOpenManagement(target);
 
     } catch (error) {
@@ -1466,6 +1409,13 @@ document.addEventListener(
     () => {
 
         stockSyncOwned();
+        if (byId("stock-form")) {
+            byId("stock-item").addEventListener("change", stockUpdateUnit);
+            byId("stock-food-bundle").addEventListener("change", () => stockUpdateUnit({ preserveBundle: true }));
+            byId("stock-expiry-mode").addEventListener("change", stockUpdateExpiryField);
+            byId("stock-form").addEventListener("submit", stockSubmit);
+            byId("stock-cancel").addEventListener("click", () => byId("stock-dialog").close());
+        }
 
         const page = document.querySelector(
             ".main-content"

@@ -12,40 +12,86 @@ const BP_STORAGE_KEY = "disaster_builder_backpacks_v1";
 const PRODUCT_KEY = "disaster_builder_products_v1";
 
 const COMMON_ITEM_IMAGES = {
-    "ウェットティッシュ": "wet_tissue.webp",
-    "トイレットペーパー": "toilet_paper.webp",
-    "LEDランタン": "lantern.webp",
-    "乾電池": "dry_battery.webp",
-    "カセットコンロ": "cassette_stove.webp",
     "飲料水": "water.webp",
-    "非常食": "emergency_food.webp",
+    "給水袋・ポリタンク": "water_container.webp",
     "主食": "emergency_food.webp",
     "おかず・スープ": "emergency_sides.webp",
     "栄養補助・お菓子": "emergency_snacks.webp",
     "携帯トイレ": "portable_toilet.webp",
+    "口腔ケア用品": "oral_care.webp",
+    "身体拭きシート": "body_wipes.webp",
+    "トイレットペーパー": "toilet_paper.webp",
+    "ウェットティッシュ": "wet_tissue.webp",
+    "手指消毒用品": "hand_sanitizer.webp",
     "マスク": "mask.webp",
     "生理用品": "sanitary_products.webp",
+    "ポリ袋・ゴミ袋": "trash_bags.webp",
+    "使い捨て手袋": "disposable_gloves.webp",
+    "ティッシュペーパー": "tissues.webp",
     "懐中電灯": "flashlight.webp",
+    "LEDランタン": "lantern.webp",
+    "ヘッドライト": "headlamp.webp",
     "モバイルバッテリー": "mobile_battery.webp",
+    "乾電池": "dry_battery.webp",
     "充電ケーブル": "charging_cable.webp",
+    "ポータブル電源": "portable_power_station.webp",
+    "毛布": "blanket.webp",
     "アルミブランケット": "emergency_blanket.webp",
-    "レインコート": "raincoat.webp",
-    "軍手": "gloves.webp",
+    "目隠しポンチョ": "privacy_poncho.webp",
+    "使い捨てカイロ": "hand_warmer.webp",
     "タオル": "towel.webp",
+    "着替え・下着": "change_of_clothes.webp",
+    "冷却用品": "cooling_supplies.webp",
     "防災リュック": "backpack.webp",
+    "ホイッスル": "whistle.webp",
+    "防災ヘルメット": "helmet.webp",
+    "レインコート": "raincoat.webp",
+    "作業用手袋・軍手": "gloves.webp",
+    "布製ガムテープ": "cloth_duct_tape.webp",
+    "マルチツール": "multi_tool.webp",
+    "履き物": "footwear.webp",
     "救急セット": "first_aid.webp",
     "常備薬・処方薬": "medicine.webp",
+    "体温計": "thermometer.webp",
+    "お薬手帳": "medication_notebook.webp",
+    "予備の眼鏡・コンタクトレンズ": "spare_eyewear.webp",
     "携帯ラジオ": "radio.webp",
     "緊急連絡先メモ": "contact_note.webp",
-    "現金・小銭": "cash.webp",
-    "乳児用ミルク": "baby_milk.webp",
+    "現金": "cash.webp",
+    "筆記用具": "stationery.webp",
+    "身分証明書等のコピー": "identity_copies.webp",
+    "カセットコンロ": "cassette_stove.webp",
+    "カセットガス": "cassette_gas.webp",
+    "紙皿": "paper_plates.webp",
+    "紙コップ": "paper_cups.webp",
+    "割り箸・使い捨てスプーン": "disposable_cutlery.webp",
+    "ラップ": "food_wrap.webp",
+    "耐熱調理用ポリ袋": "heat_resistant_bags.webp",
+    "粉ミルク・液体ミルク": "baby_milk.webp",
     "紙おむつ": "diapers.webp",
-    "おしりふき": "baby_wipes.webp",
-    "哺乳瓶・授乳用品": "baby_bottle.webp",
+    "おしり拭き": "baby_wipes.webp",
+    "哺乳瓶": "baby_bottle.webp",
+    "離乳食": "baby_food.webp",
+    "抱っこひも": "baby_carrier.webp",
     "介護用品": "care_products.webp",
-    "大人用おむつ": "adult_diapers.webp",
+    "大人用紙おむつ": "adult_diapers.webp",
+    "介護食": "care_food.webp",
+    "入れ歯・洗浄用品": "denture_supplies.webp",
+    "補聴器用電池": "hearing_aid_batteries.webp",
+    "吸水パッド": "absorbent_pads.webp",
     "ペットフード": "pet_food.webp",
     "ペット用飲料水": "water.webp",
+    "ペット用トイレ": "pet_toilet.webp",
+    "ペットキャリー": "pet_carrier.webp",
+    "リード・ハーネス": "pet_leash.webp",
+    "ペット用常備薬": "pet_medicine.webp",
+    "非常食": "emergency_food.webp",
+    "軍手": "gloves.webp",
+    "現金・小銭": "cash.webp",
+    "乳児用ミルク": "baby_milk.webp",
+    "おしりふき": "baby_wipes.webp",
+    "哺乳瓶・授乳用品": "baby_bottle.webp",
+    "大人用おむつ": "adult_diapers.webp",
     "ペット用トイレ用品": "pet_toilet.webp",
     "ペット用キャリー": "pet_carrier.webp"
 };
@@ -426,21 +472,273 @@ function carryOwnership(inventory) {
     const bags = inventory.bags ?? [];
     const legacy = loadOwned(GO_KEY);
     const lotsByItem = summarizeCarryLots(bags);
-    const unassigned = { ...legacy };
     const owned = { ...legacy };
     for (const id of new Set([...lotsByItem.keys(), ...Object.keys(inventory.consumedExisting)])) {
         const lots = lotsByItem.get(id);
         const deduction = (lots?.assignedExisting ?? 0) + (inventory.consumedExisting[id] ?? 0);
-        unassigned[id] = Math.max(0, roundCarryQuantity((legacy[id] ?? 0) - deduction));
-        owned[id] = roundCarryQuantity(unassigned[id] + (lots?.valid ?? 0));
+        const unassigned = Math.max(0, roundCarryQuantity((legacy[id] ?? 0) - deduction));
+        owned[id] = roundCarryQuantity(unassigned + (lots?.valid ?? 0));
     }
-    return { owned, unassigned, registeredBackpacks: bags.filter(bag => !bag.isPreview).length };
+    return { owned, registeredBackpacks: bags.filter(bag => !bag.isPreview).length };
+}
+
+const MANAGED_ITEMS_KEY = "disaster_builder_managed_items_v1";
+const STOCK_SETTINGS_KEY = "disaster_builder_stock_settings_v1";
+const STOCK_LOT_DETAILS_KEY = "disaster_builder_stock_lot_details_v1";
+const FIRST_AID_PARTS = ["絆創膏", "ガーゼ", "包帯", "医療用テープ", "傷用消毒用品", "はさみ", "ピンセット"];
+
+function detailedOwnership(home, bags) {
+    const records = loadObject(STOCK_LOT_DETAILS_KEY);
+    const result = {};
+    const today = new Date().toLocaleDateString("sv-SE");
+    for (const [scope, lots] of [["home", home], ["go", (bags ?? []).filter(bag => !bag.isPreview).flatMap(bag => bag.lots || [])]]) {
+        for (const lot of lots) {
+            result[lot.itemId] ??= {};
+            const row = result[lot.itemId][scope] ??= { has_stock: true, portable: 0, verified: 0, specs: {} };
+            if (isCarryLotExpired(lot, today)) continue;
+            const record = records[lot.id] || {};
+            const quantity = Number(lot.quantity) || 0;
+            if (record.portable && (record.verified || String(lot.itemId) !== "22")) row.portable += quantity;
+            if (record.verified) row.verified += quantity;
+            if (lot.unit === "携帯パック") row.unit = (row.unit || 0) + quantity;
+            if (record.spec) row.specs[record.spec] = (row.specs[record.spec] || 0) + quantity;
+        }
+    }
+    return result;
+}
+
+function managedStockItems(items, scope) {
+    return items.filter(item => !item.supplemental && (item.management?.[scope]?.visible ??
+        Boolean(item[`${scope}_required`] || item[`${scope}_owned`])))
+        .map(item => ({ ...item, unit: item[`${scope}_unit`] || item.unit }));
+}
+
+function setManagedStockItem(scope, item, enabled) {
+    const settings = loadObject(MANAGED_ITEMS_KEY);
+    const ids = new Set(settings[scope] || []);
+    if (enabled) ids.add(String(item.id));
+    else ids.delete(String(item.id));
+    settings[scope] = [...ids];
+    saveObject(MANAGED_ITEMS_KEY, settings);
+}
+
+function createRemoveManagedButton(item, scope, refresh) {
+    const status = item.management?.[scope];
+    if (!status?.removable) return null;
+    const button = createElement("button", "button button-outline", "管理対象から外す");
+    button.type = "button";
+    button.addEventListener("click", async () => {
+        if (!window.confirm(`${item.name}を管理対象から外しますか？ 登録済みの在庫・購入プラン・履歴は保存されます。`)) return;
+        setManagedStockItem(scope, item, false);
+        await refresh();
+    });
+    return button;
+}
+
+function openManagedStockPicker(items, scope, category, refresh) {
+    const candidates = items.filter(item => {
+        const status = item.management?.[scope];
+        return status && (!category || item.category === category) && (status.addable || status.configurable);
+    });
+    const dialog = createElement("dialog", "bp-bag-dialog bp-item-management-dialog");
+    const content = createElement("div", "bp-management-products");
+    const title = createElement("h2", "", category ? `${category}の用品を追加` : "用品を追加");
+    const categoryPicker = createElement("select");
+    categoryPicker.setAttribute("aria-label", "追加する用品のカテゴリ");
+    categoryPicker.append(...[...new Set(candidates.map(item => item.category))].map(name => new Option(name, name)));
+    const options = createElement("div", "bp-management-products");
+    categoryPicker.hidden = Boolean(category);
+    function render() {
+        options.replaceChildren();
+        for (const item of candidates.filter(row => row.category === categoryPicker.value)) {
+            const row = createElement("div");
+            if (item.management[scope].addable) {
+                const button = createElement("button", "button button-outline", `＋ ${item.name}`);
+                button.type = "button";
+                button.addEventListener("click", async () => {
+                    setManagedStockItem(scope, item, true);
+                    dialog.close();
+                    await refresh();
+                });
+                row.append(button);
+            } else {
+                row.append(createElement("strong", "", item.name));
+                row.append(createStockRuleDetails(item, scope, [], async () => {
+                    dialog.close();
+                    await refresh();
+                }));
+            }
+            options.append(row);
+        }
+        if (!options.childElementCount) options.append(createElement("p", "muted", "追加できる用品はありません。"));
+    }
+    categoryPicker.addEventListener("change", render);
+    const close = createElement("button", "button button-outline", "閉じる");
+    close.type = "button";
+    close.addEventListener("click", () => dialog.close());
+    content.append(title, categoryPicker, options, close);
+    dialog.append(content);
+    dialog.addEventListener("close", () => dialog.remove(), { once: true });
+    document.body.append(dialog);
+    render();
+    dialog.showModal();
+}
+
+function preparationItems(items, scope) {
+    return items.filter(item => item.basis
+        ? item[`${scope}_state`] === "active" && item[`${scope}_priority`] === "essential"
+        : !item.recommended_food);
+}
+
+function readinessNote(items, scope) {
+    const scopes = scope === "all" ? ["home", "go"] : [scope];
+    const entries = scopes.flatMap(key => items.map(item => [item, key]));
+    const recommended = entries.filter(([item, key]) => item[`${key}_priority`] === "recommended" && item[`${key}_state`] === "active");
+    const complete = recommended.filter(([item, key]) => item[`${key}_shortage`] === 0).length;
+    const unset = entries.filter(([item, key]) => item[`${key}_state`] === "unset").length;
+    return `推奨 ${complete} / ${recommended.length}${unset ? `・必要性未確認 ${unset}件` : ""}`;
+}
+
+function createStockRuleDetails(item, scope, lots, refresh) {
+    const panel = createElement("details", "bp-management-products");
+    panel.append(createElement("summary", "", "必要数量の根拠・個別設定"));
+    const state = item[`${scope}_state`];
+    const priority = { essential: "必須", recommended: "推奨", optional: "任意" }[item[`${scope}_priority`]];
+    const rule = item[`${scope}_rule`];
+    panel.append(createElement("p", "muted", [priority, rule,
+        state === "unset" ? "必要性・目標未確認" : state === "out" ? "対象外" : "",
+        item.basis, "P＝人数、D＝日数、U＝利用人数・消費量、A＝ペット頭数、B＝登録リュック数（未登録時は1）"].filter(Boolean).join(" · ")));
+    for (const source of item.sources || []) {
+        const link = createElement("a", "", `${source.title}（${source.section}）`);
+        link.href = source.url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        const paragraph = createElement("p");
+        paragraph.append(link);
+        panel.append(paragraph);
+    }
+    const settings = loadObject(STOCK_SETTINGS_KEY);
+    const cfg = settings[item.name] ?? {};
+    function field(label, value, inputType = "number") {
+        const wrapper = createElement("label", "bp-detail-note");
+        const input = createElement("input");
+        input.type = inputType;
+        if (inputType === "number") input.min = "0";
+        input.value = value ?? "";
+        wrapper.append(document.createTextNode(label + " "), input);
+        panel.append(wrapper);
+        return input;
+    }
+    const override = field(`個別目標（${item[`${scope}_unit`] || item.unit}）`, cfg[scope]);
+    const users = rule?.includes("U") ? field(item.name === "ペット用トイレ" ? "犬・猫等の1日消費量の合計" : "実際の利用人数・頭数", cfg.users) : null;
+    const condition = { "使い捨てカイロ": "winter", "冷却用品": "heat", "カセットコンロ": "cooking", "カセットガス": "cooking" }[item.name];
+    const selected = createElement("select");
+    selected.append(new Option("初期設定／未確認", ""), new Option("利用する", "true"), new Option("対象外", "false"));
+    const enabled = condition ? settings[condition] : cfg.enabled;
+    selected.value = enabled === undefined ? "" : String(enabled);
+    const label = createElement("label", "bp-detail-note", "利用条件 ");
+    label.append(selected);
+    panel.append(label);
+    let targets;
+    let device;
+    if (item.name === "乾電池") {
+        const rows = item.battery_rows?.[scope] || [];
+        for (const row of rows) panel.append(createElement("p", "muted", `${row.spec}　所有 ${row.owned}・必要 ${row.required}・不足 ${row.shortage}`));
+        const targetText = Object.entries(cfg.targets?.[scope] || {}).map(([spec, n]) => `${spec}=${n}`).join("、");
+        targets = field("予備目標（例 単3形=4、ボタン電池:CR2032=2）", targetText, "text");
+        const deviceText = (cfg.devices || []).filter(entry => entry.scope === scope).map(entry =>
+            [entry.name, entry.power, entry.spec, entry.count, entry.cells, entry.reserves].join(",")).join("；");
+        device = field("機器（機器名,batteryまたはusb,規格,台数,使用本数,交換回数。複数は；区切り）", deviceText, "text");
+    }
+    const details = loadObject(STOCK_LOT_DETAILS_KEY);
+    const changes = [];
+    for (const lot of lots) {
+        const record = details[lot.id] ?? {};
+        const fields = createElement("fieldset");
+        fields.append(createElement("legend", "", lot.productName || lot.name || item.name));
+        if (item.name === "乾電池") {
+            const input = createElement("input");
+            input.value = record.spec || item.product_options.find(product => String(product.id) === String(lot.productId))?.battery_spec || "";
+            input.placeholder = "規格未確認";
+            const label = createElement("label", "", "電池規格 ");
+            label.append(input);
+            fields.append(label);
+            changes.push(() => { record.spec = input.value.trim(); });
+        }
+        if (item.name === "救急セット") {
+            const check = document.createElement("input");
+            check.type = "checkbox";
+            check.checked = Boolean(record.commercial);
+            const label = createElement("label", "", "内容確認済みの市販セット ");
+            label.append(check);
+            fields.append(label);
+            const parts = FIRST_AID_PARTS.map(part => {
+                const input = createElement("input");
+                input.type = "checkbox";
+                input.checked = record.parts?.includes(part) || false;
+                const label = createElement("label", "", part + " ");
+                label.append(input);
+                fields.append(label);
+                return [part, input];
+            });
+            changes.push(() => {
+                record.commercial = check.checked;
+                record.parts = parts.filter(([, input]) => input.checked).map(([part]) => part);
+                record.verified = check.checked || record.parts.filter(part => part !== "絆創膏").length >= 2;
+            });
+        }
+        if (scope === "home" && item.shareable) {
+            const check = createElement("input");
+            check.type = "checkbox";
+            check.checked = Boolean(record.portable);
+            const label = createElement("label", "", item.name.includes("眼鏡") ? "このロットは眼鏡で、保管場所から持ち出せる " : "保管場所から持ち出せる（兼用） ");
+            label.append(check);
+            fields.append(label);
+            changes.push(() => { record.portable = check.checked; });
+        }
+        if (fields.children.length > 1) {
+            panel.append(fields);
+            changes.push(() => { details[lot.id] = record; });
+        }
+    }
+    const save = createElement("button", "button", "個別設定を保存");
+    save.type = "button";
+    save.addEventListener("click", async () => {
+        const next = { ...cfg };
+        if (override.value === "") delete next[scope];
+        else if (override.validity.valid) next[scope] = Number(override.value);
+        else { override.reportValidity(); return; }
+        if (users) {
+            if (users.value === "") delete next.users;
+            else if (users.validity.valid) next.users = Number(users.value);
+            else { users.reportValidity(); return; }
+        }
+        const value = selected.value ? selected.value === "true" : undefined;
+        if (condition) settings[condition] = value;
+        else next.enabled = value;
+        if (targets) {
+            next.targets = { ...next.targets, [scope]: Object.fromEntries(targets.value.split(/[、;]/).map(entry => entry.split("=")).filter(([key, count]) => key && count).map(([key, count]) => [key.trim(), Number(count)])) };
+            const devices = device.value.split(/[；;]/).filter(Boolean).map(line => {
+                const [name, power, spec, count, cells, reserves = 1] = line.split(",").map(part => part.trim());
+                return { name, power, spec, count: Number(count), cells: Number(cells), reserves: Number(reserves), scope };
+            });
+            next.devices = [...(next.devices || []).filter(entry => entry.scope !== scope), ...devices];
+        }
+        changes.forEach(change => change());
+        settings[item.name] = next;
+        saveObject(STOCK_SETTINGS_KEY, settings);
+        saveObject(STOCK_LOT_DETAILS_KEY, details);
+        await refresh();
+    });
+    panel.append(save);
+    return panel;
 }
 
 async function fetchCalculation(sort = "category") {
 
     stockSyncOwned();
-    const carry = carryOwnership(loadBackpackInventory());
+    const inventory = loadBackpackInventory();
+    const carry = carryOwnership(inventory);
     const response = await fetch(
         "/api/calculate",
         {
@@ -458,6 +756,9 @@ async function fetchCalculation(sort = "category") {
 
                 owned: ownedHome,
                 owned_go: carry.owned,
+                managed_items: loadObject(MANAGED_ITEMS_KEY),
+                stock_settings: loadObject(STOCK_SETTINGS_KEY),
+                stock_details: detailedOwnership(stockData.lots, inventory.bags),
                 registered_backpacks: carry.registeredBackpacks
             })
         }
@@ -771,6 +1072,7 @@ document.addEventListener(
             ".main-content"
         )?.dataset.page;
 
+        if (byId("bp-lot-form")) initBackpack();
         switch (page) {
             case "history":
                 renderFoodHistory();
@@ -784,9 +1086,6 @@ document.addEventListener(
                 initSettings();
                 break;
 
-            case "backpack":
-                initBackpack();
-                break;
 
             case "shopping":
                 initShopping();
@@ -806,6 +1105,12 @@ document.addEventListener(
 // ========================================
 
 const CATEGORY_DESIGN = {
+    "トイレ・洗面": { key: "hygiene", icon: "toilet" },
+    "衛生用品": { key: "hygiene", icon: "medical" },
+    "避難生活用品": { key: "life", icon: "blanket" },
+    "避難・安全用品": { key: "evacuation", icon: "bag" },
+    "情報・連絡": { key: "info", icon: "radio" },
+    "高齢者・介護用品": { key: "senior", icon: "medical" },
 
     "飲料水": { key: "food", icon: "water" },
     "非常食": { key: "food", icon: "food" },
@@ -1350,7 +1655,7 @@ function dashboardSupplyCard(item, scope, featured) {
     const href = shoppingUrl({ view: "all", storage: scope, item: item.id });
     const leadToItem = link => {
         link.href = href;
-        if (canChoose) link.addEventListener("click", event => {
+        link.addEventListener("click", event => {
             if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
             event.preventDefault();
             openPurchasePlanForItem(item.id, scope);
@@ -1395,6 +1700,10 @@ function dashboardSupplyCard(item, scope, featured) {
         body.appendChild(footer);
     }
 
+    if (featured) card.addEventListener("click", event => {
+        if (event.target.closest("a, button") || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        openPurchasePlanForItem(item.id, scope);
+    });
     card.appendChild(body);
     return card;
 }
@@ -1407,12 +1716,6 @@ function renderDashboardSupplies(items, scope) {
         shortage: item[`${scope}_shortage`]
     }));
     const required = scoped.filter(item => item.quantity > 0);
-    const readiness = required.filter(item => !item.recommended_food);
-    const completed = readiness.filter(item => item.shortage <= 0).length;
-    setText("required-count", `${readiness.length}種類`);
-    setText("completed-count", `${completed}種類`);
-    setText("shortage-count", `${readiness.length - completed}種類`);
-
     const byName = new Map(required.map(item => [item.name, item]));
     const essentials = DASHBOARD_ESSENTIALS.map(name => byName.get(name)).filter(Boolean);
     const priorityRank = { essential: 0, recommended: 1, optional: 2 };
@@ -1515,6 +1818,22 @@ function renderCategoryProgress(items) {
 // ダッシュボード初期化
 // ========================================
 
+let dashboardItems = [];
+
+function renderDashboardCalculation(items) {
+    dashboardItems = items;
+    setText("dashboard-readiness-note", readinessNote(items, "all"));
+    const home = preparationItems(items, "home");
+    const go = preparationItems(items, "go");
+    const readiness = [...new Set([...home, ...go])];
+    renderOverallReadinessV2(readiness);
+    renderPreparationRate(home, "home");
+    renderPreparationRate(go, "go");
+    renderCategoryProgress(readiness);
+    const scope = document.querySelector('[data-dashboard-storage][aria-pressed="true"]')?.dataset.dashboardStorage || "all";
+    renderDashboardSupplies(items.filter(item => item.quantity > 0), scope);
+}
+
 async function initDashboard() {
     renderHousehold();
     window.addEventListener("pageshow", event => {
@@ -1522,21 +1841,14 @@ async function initDashboard() {
     });
 
     try {
-        const { items } = await fetchCalculation();
-        const required = items.filter(item => item.quantity > 0);
-        const readiness = required.filter(item => !item.recommended_food);
-        renderOverallReadinessV2(readiness);
-        renderPreparationRate(readiness, "home");
-        renderPreparationRate(readiness, "go");
-        renderCategoryProgress(readiness);
-        renderDashboardSupplies(required, "all");
-
-        const filters = document.querySelectorAll("[data-dashboard-storage]");
-        filters.forEach(button => button.addEventListener("click", () => {
-            if (button.getAttribute("aria-pressed") === "true") return;
-            filters.forEach(filter => filter.setAttribute("aria-pressed", String(filter === button)));
-            renderDashboardSupplies(required, button.dataset.dashboardStorage);
-        }));
+        renderDashboardCalculation((await fetchCalculation()).items);
+        document.querySelectorAll("[data-dashboard-storage]").forEach(button => {
+            button.addEventListener("click", () => {
+                document.querySelectorAll("[data-dashboard-storage]").forEach(filter =>
+                    filter.setAttribute("aria-pressed", String(filter === button)));
+                renderDashboardSupplies(dashboardItems.filter(item => item.quantity > 0), button.dataset.dashboardStorage);
+            });
+        });
     } catch (error) {
         showError(error.message);
         byId("priority-items").replaceChildren();
@@ -1758,6 +2070,7 @@ function calculatePurchasePlanV3(item, counts) {
     let knownTotal = 0;
     let hasUnknownPrice = false;
     let hasSample = false;
+    const batteries = {};
 
     const products = [];
 
@@ -1778,6 +2091,7 @@ function calculatePurchasePlanV3(item, counts) {
         const subtotal = chargeHere && product.price != null ? count * product.price : null;
 
         quantity += purchaseQuantity;
+        if (product.battery_spec) batteries[product.battery_spec] = (batteries[product.battery_spec] || 0) + purchaseQuantity;
 
         if (chargeHere && subtotal === null) hasUnknownPrice = true;
         if (subtotal !== null) knownTotal += subtotal;
@@ -1800,6 +2114,14 @@ function calculatePurchasePlanV3(item, counts) {
     });
 
     const shortage = Number(item.shortage);
+    const batteryNeeds = {};
+    for (const scope of ["home", "go"]) {
+        for (const row of item.battery_rows?.[scope] || []) {
+            batteryNeeds[row.spec] = (batteryNeeds[row.spec] || 0) + row.shortage;
+        }
+    }
+    const batteryRemaining = Object.entries(batteryNeeds).reduce((sum, [spec, need]) =>
+        sum + Math.max(0, need - (batteries[spec] || 0)), 0);
 
     return {
 
@@ -1811,7 +2133,7 @@ function calculatePurchasePlanV3(item, counts) {
 
         remaining: Math.max(
             0,
-            shortage - quantity
+            item.battery_rows?.home ? batteryRemaining : shortage - quantity
         ),
 
         surplus: Math.max(
@@ -1825,6 +2147,8 @@ function calculatePurchasePlanV3(item, counts) {
             ? null
             : knownTotal,
 
+        batteryNeeds,
+        batteries,
         hasUnknownPrice: hasUnknownPrice,
 
         hasSample: hasSample
@@ -1896,6 +2220,9 @@ function applyPurchasePlansV3(result) {
             ...summary
         };
 
+        const managed = Object.keys(item.management || {}).length === 0 ||
+            Object.values(item.management).some(scope => scope.managed);
+        if (!managed) return;
         knownTotal += summary.knownTotal;
 
         if (summary.hasUnknownPrice) {
@@ -1976,6 +2303,11 @@ function renderPlanSummaryV3(container, item, summary) {
         return metric;
     }
     metrics.append(createMetric("不足数量", summary.shortage), createMetric("購入予定", summary.quantity));
+    for (const spec of new Set([...Object.keys(summary.batteryNeeds || {}), ...Object.keys(summary.batteries || {})])) {
+        const need = summary.batteryNeeds[spec] || 0;
+        const units = summary.batteries[spec] || 0;
+        metrics.append(createMetric(`${spec} 購入予定／残り不足`, `${units}本／${Math.max(0, need - units)}本`));
+    }
     if (summary.remaining > 0.000001) {
         metrics.append(createMetric("購入後の不足", summary.remaining, "text-shortage"));
     } else if (summary.surplus > 0.000001) {
@@ -2083,7 +2415,7 @@ function shoppingUrl(params = {}) {
 
 function createPurchasePlanButton(item, scope, onSaved) {
     const hasPlan = () => calculatePurchasePlanV3(item, getPurchasePlanCountsV3(item)).products.length > 0;
-    if (!hasPlan() && !item.product_options?.some(product => product.selectable)) return null;
+
 
     const button = createElement("button", "button button-outline");
     const updateLabel = () => { button.textContent = hasPlan() ? "商品構成を変更" : "商品を選ぶ"; };
@@ -2096,18 +2428,131 @@ function createPurchasePlanButton(item, scope, onSaved) {
     return button;
 }
 
-async function openPurchasePlanForItem(id, scope, onSaved) {
+function syncDetailsInventory(result) {
+    stockCatalog = result.items;
+    stockItems = managedStockItems(result.items, "home");
+    stockSupplemental = result.items.filter(item => item.supplemental);
+    bpCatalog = result.items;
+    bpItems = managedStockItems(result.items, "go");
+    if (!byId("bp-items")) bpBags = loadBackpackInventory().bags || [];
+}
+
+async function refreshItemDetailsPage() {
+    const result = await fetchCalculation();
+    syncDetailsInventory(result);
+    if (byId("stock-items")) stockRender();
+    if (byId("bp-items")) bpRender();
+    if (byId("readiness-ring")) renderDashboardCalculation(result.items);
+    const dialog = byId("product-plan-dialog");
+    if (dialog?.open) {
+        const item = result.items.find(row => String(row.id) === dialog.dataset.itemId);
+        if (item) dialog.refreshInventory(item);
+        await dialog.onInventoryChanged?.();
+    }
+}
+
+function createProductStoreLink(value) {
+    const url = safeUrl(value);
+    if (!url) return null;
+    const host = new URL(url, location.origin).hostname;
+    const label = /(^|\.)amazon\./.test(host) ? "Amazonで見る" :
+        /(^|\.)rakuten\./.test(host) ? "楽天で見る" : "購入先を見る";
+    const link = createElement("a", "button button-outline", label);
+    link.href = url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer sponsored";
+    return link;
+}
+
+function renderPurchaseCoverage(container, item, plan) {
+    container.replaceChildren();
+    const unit = item.unit;
+    const metrics = createElement("div", "item-detail-quantities");
+    for (const [label, quantity, style] of [
+        ["必要数量", item.quantity, ""], ["所有数量", item.owned, "is-owned"],
+        ["不足数量", item.shortage, "text-shortage"], ["購入予定", plan.quantity, "is-planned"],
+        ["購入後の残り不足", plan.remaining, "text-shortage"],
+    ]) {
+        const metric = createElement("div", style);
+        metric.append(createElement("span", "", label), createElement("strong", "", `${format(quantity)}${unit}`));
+        metrics.append(metric);
+    }
+    const track = createElement("div", "item-detail-progress");
+    track.setAttribute("aria-hidden", "true");
+    const need = Number(item.quantity);
+    const owned = need ? Math.max(0, need - item.shortage) / need : 0;
+    const planned = need ? Math.max(0, item.shortage - plan.remaining) / need : 0;
+    for (const [style, ratio] of [["is-owned", owned], ["is-planned", planned]]) {
+        const bar = createElement("span", style);
+        bar.style.width = `${Math.min(1, ratio) * 100}%`;
+        track.append(bar);
+    }
+    const legend = createElement("div", "item-detail-legend");
+    for (const [style, text] of [["is-owned", "所有済み"], ["is-planned", "購入予定"], ["is-missing", "未確保"]]) {
+        legend.append(createElement("span", style, text));
+    }
+    container.append(metrics, track, legend);
+}
+
+function receivedProductLots(lot, arrival) {
+    const { product, packages, item } = arrival;
+    const components = Object.entries(product.food_components || {});
+    const entries = components.length ? components : [[String(item.id), { quantity: product.quantity_per_package }]];
+    return entries.map(([itemId, component]) => ({
+        ...lot, id: itemId === String(item.id) ? lot.id : stockNewId(), itemId,
+        ...(lot.unit && itemId !== String(item.id) ? {
+            unit: bpCatalog.find(row => String(row.id) === itemId)?.go_unit,
+            unitWeightKg: null, unitVolumeL: null,
+        } : {}),
+        quantity: stockQuantity(packages * component.quantity), productId: product.id,
+        imageUrl: product.image_url || lot.imageUrl || "", bundleId: components.length > 1 ? lot.id : undefined,
+    }));
+}
+
+function saveReceivedInventory(arrival, saveInventory, lots) {
+    if (!arrival) { saveInventory(); return; }
+    const { product, item, packages } = arrival;
+    const key = item.category === "非常食" ? FOOD_PLAN_ID : item.id;
+    const originalPlan = localStorage.getItem(PURCHASE_PLAN_KEY);
+    const originalDetails = localStorage.getItem(STOCK_LOT_DETAILS_KEY);
+    const current = loadObject(PURCHASE_PLAN_KEY)[key];
+    const counts = current ? { ...current.counts } : getPurchasePlanCountsV3(item);
+    const available = normalizePlanCountV3(counts[product.id]);
+    if (!Number.isInteger(packages) || packages < 1 || packages > available) {
+        throw new Error("購入予定数が変わりました。到着セット数を指定し直してください。");
+    }
+    try {
+        if (product.battery_spec) {
+            const details = loadObject(STOCK_LOT_DETAILS_KEY);
+            for (const lot of lots) details[lot.id] = { ...details[lot.id], spec: product.battery_spec };
+            saveObject(STOCK_LOT_DETAILS_KEY, details);
+        }
+        counts[product.id] = available - packages;
+        savePurchasePlanV3(key, counts);
+        saveInventory();
+    } catch (error) {
+        for (const [storageKey, value] of [[PURCHASE_PLAN_KEY, originalPlan], [STOCK_LOT_DETAILS_KEY, originalDetails]]) {
+            if (value === null) localStorage.removeItem(storageKey);
+            else localStorage.setItem(storageKey, value);
+        }
+        purchasePlansV3 = loadObject(PURCHASE_PLAN_KEY);
+        throw error;
+    }
+}
+
+async function openPurchasePlanForItem(id, scope, onSaved, initialTab = "purchase", arrival = null) {
     try {
         const result = await fetchCalculation();
         const item = result.items.find(option => option.id === id);
         if (!item) throw new Error("対象の用品を読み込めませんでした。");
-        openProductPlanDialogV3(item, scope, onSaved);
+        syncDetailsInventory(result);
+        openProductPlanDialogV3(item, scope, onSaved, initialTab, arrival);
     } catch (error) {
         window.alert(error.message);
     }
 }
 
-function openProductPlanDialogV3(item, scope = "all", onSaved) {
+function openProductPlanDialogV3(item, scope = "all", onSaved, initialTab = "purchase", arrival = null) {
 
     const existing = byId("product-plan-dialog");
 
@@ -2159,9 +2604,92 @@ function openProductPlanDialogV3(item, scope = "all", onSaved) {
         () => dialog.close()
     );
 
-    const title = createElement("h2", "", `${item.name}の商品選択`);
+    const title = createElement("h2", "", item.name);
+    const priority = { essential: "必須", recommended: "推奨", optional: "任意" }[
+        scope === "go" ? item.go_priority : item.home_priority || item.go_priority];
+    if (priority) title.append(createElement("span", "item-detail-priority", priority));
     title.id = "product-plan-title";
     header.append(title, closeButton);
+
+    const overview = createElement("div", "item-detail-overview");
+    const image = dashboardSupplyImage(item, false);
+    const coverage = createElement("div");
+    overview.append(image, coverage);
+    const tabs = createElement("div", "dashboard-filters item-detail-tabs");
+    tabs.setAttribute("role", "group");
+    tabs.setAttribute("aria-label", "用品詳細の操作");
+    const ownedTab = createElement("button", "", "所有品の登録・管理");
+    const purchaseTab = createElement("button", "", "購入する商品を探す");
+    ownedTab.type = purchaseTab.type = "button";
+    tabs.append(ownedTab, purchaseTab);
+    const ownedPanel = createElement("div", "product-plan-body");
+    const ownedContents = createElement("div");
+    const targets = createElement("div", "product-plan-tools");
+    const target = createElement("select");
+    target.setAttribute("aria-label", "登録先");
+    let activeTarget = scope === "go"
+        ? bpBags.find(bag => bag.id === bpSelectedBag && !bag.isPreview)?.id || bpBags.find(bag => !bag.isPreview)?.id || ""
+        : "home";
+
+    function renderOwned() {
+        const registered = bpBags.filter(bag => !bag.isPreview);
+        target.replaceChildren(new Option("自宅備蓄", "home"),
+            ...registered.map(bag => new Option(bag.name, bag.id)));
+        if (!activeTarget && registered.some(bag => bag.id === bpSelectedBag)) activeTarget = bpSelectedBag;
+        if (!activeTarget) target.prepend(new Option("登録先を選択", ""));
+        target.value = activeTarget;
+        ownedContents.replaceChildren();
+        if (arrival) {
+            const current = normalizePlanCountV3(getPurchasePlanCountsV3(item)[arrival.id]);
+            if (!current) {
+                ownedContents.append(createElement("p", "muted", "購入予定の商品をすべて登録しました。"));
+                return;
+            }
+            const label = createElement("label", "", `${arrival.name}の到着セット数 `);
+            const packages = createElement("input");
+            packages.type = "number";
+            packages.min = "1";
+            packages.step = "1";
+            packages.max = String(current);
+            packages.value = packages.max;
+            label.append(packages);
+            const receive = createElement("button", "button", "備蓄登録へ");
+            receive.type = "button";
+            const targetUnit = activeTarget === "home" ? item.home_unit : item.go_unit;
+            const incompatible = targetUnit && item.unit !== targetUnit;
+            receive.disabled = !activeTarget || incompatible;
+            if (incompatible) ownedContents.append(createElement("p", "muted", "この商品は登録先の管理単位と一致しません。"));
+            receive.addEventListener("click", () => {
+                if (!packages.reportValidity()) return;
+                const received = { product: arrival, packages: Number(packages.value), item };
+                if (activeTarget === "home") stockOpenDialog("add", item.id, null, received);
+                else {
+                    bpSelectedBag = activeTarget;
+                    bpOpenLotDialog("add", item.id, null, received);
+                }
+            });
+            ownedContents.append(label, receive);
+            return;
+        }
+        if (activeTarget === "home") {
+            stockMigrate(stockCatalog.filter(row => row.id === item.id));
+            stockRenderManagement({ ...item, unit: item.home_unit || item.unit }, ownedContents);
+        } else if (registered.some(bag => bag.id === activeTarget)) {
+            bpSelectedBag = activeTarget;
+            bpRenderItemManagement(ownedContents, { ...item, unit: item.go_unit || item.unit });
+        } else {
+            ownedContents.append(createElement("p", "muted", "収納先のリュックを登録してください。"));
+        }
+    }
+    target.addEventListener("change", () => {
+        activeTarget = target.value;
+        renderOwned();
+    });
+    const addBag = createElement("button", "button button-outline", "＋ リュック追加");
+    addBag.type = "button";
+    addBag.addEventListener("click", () => bpOpenBagDialog("add"));
+    targets.append(target, addBag);
+    ownedPanel.append(targets, ownedContents);
 
     const body = createElement(
         "div",
@@ -2203,6 +2731,21 @@ function openProductPlanDialogV3(item, scope = "all", onSaved) {
     tools.appendChild(clearButton);
 
     const optionsContainer = createElement("div", "product-plan-options");
+    if (item.battery_rows?.home) {
+        const names = [...new Set(item.product_options.map(product => product.battery_spec).filter(Boolean))];
+        const filter = createElement("select");
+        filter.setAttribute("aria-label", "乾電池の規格");
+        filter.append(new Option("すべての電池規格", ""), ...names.map(name => new Option(name, name)));
+        tools.append(filter);
+        filter.addEventListener("change", () => {
+            for (const card of optionsContainer.children) card.hidden = Boolean(filter.value && card.dataset.batterySpec !== filter.value);
+        });
+        for (const [key, label] of [["home", "在宅"], ["go", "持ち出し"]]) {
+            for (const row of item.battery_rows[key] || []) {
+                context.append(createElement("div", "", `${label} ${row.spec} 不足 ${row.shortage}本`));
+            }
+        }
+    }
     const foodFilters = [...new Set(item.product_options.flatMap(product => product.food_types || []))];
     let foodFilter;
     if (foodFilters.length) {
@@ -2280,7 +2823,9 @@ function openProductPlanDialogV3(item, scope = "all", onSaved) {
     layout.append(
 
         header,
-
+        overview,
+        tabs,
+        ownedPanel,
         body,
 
         summaryContainer,
@@ -2304,11 +2849,8 @@ function openProductPlanDialogV3(item, scope = "all", onSaved) {
             counts
         );
 
-        renderPlanSummaryV3(
-            summaryContainer,
-            item,
-            summary
-        );
+        renderPlanSummaryV3(summaryContainer, item, summary);
+        renderPurchaseCoverage(coverage, item, summary);
 
     }
 
@@ -2400,6 +2942,7 @@ function openProductPlanDialogV3(item, scope = "all", onSaved) {
             "plan-option-card"
         );
 
+        card.dataset.batterySpec = product.battery_spec || "";
         card.dataset.foodTypes = JSON.stringify(product.food_types || []);
         const heading = createElement(
             "div",
@@ -2420,7 +2963,7 @@ function openProductPlanDialogV3(item, scope = "all", onSaved) {
         specRow.append(
             createElement("div", "plan-option-description", product.food_components && !product.quantity_per_package
                 ? "旧記録・内訳未確認" : `内容量：${format(product.quantity_per_package)}${item.unit}`),
-            ...[product.brand, product.package_kind, ...(product.food_details || []),
+            ...[product.brand, product.package_kind, product.battery_spec, ...(product.first_aid_parts || []), ...(product.food_details || []),
                 ...Object.values(product.food_components || {}).map(row => `${row.item} ${format(row.quantity)}${row.item === "主食" ? "食" : "食分"}`),
                 ...(product.specifications || [])].filter(Boolean).map(
                 spec => createElement("div", "plan-option-description", spec)
@@ -2578,7 +3121,24 @@ function openProductPlanDialogV3(item, scope = "all", onSaved) {
         );
 
         counterRow.append(subtotal);
-        card.append(heading, counterRow);
+        const actions = createElement("div", "product-plan-tools");
+        const add = createElement("button", "button button-outline", "＋ 購入リスト");
+        add.type = "button";
+        add.addEventListener("click", async () => {
+            const key = item.category === "非常食" ? FOOD_PLAN_ID : item.id;
+            const saved = { ...loadObject(PURCHASE_PLAN_KEY)[key]?.counts };
+            saved[product.id] = normalizePlanCountV3(counts[product.id]) || 1;
+            counts[product.id] = saved[product.id];
+            savePurchasePlanV3(key, saved);
+            updateOption(product);
+            updateSummary();
+            add.textContent = "購入リストに保存済み";
+            await onSaved?.();
+        });
+        if (product.selectable) actions.append(add);
+        const external = createProductStoreLink(product.url);
+        if (external) actions.append(external);
+        card.append(heading, counterRow, actions);
 
         optionViews.set(
 
@@ -2619,6 +3179,9 @@ function openProductPlanDialogV3(item, scope = "all", onSaved) {
     // すべてクリア
     // ====================================
 
+    if (!optionsContainer.childElementCount) {
+        optionsContainer.append(createElement("p", "muted", "購入候補の商品は未登録です。"));
+    }
     clearButton.addEventListener(
         "click",
         () => {
@@ -2679,6 +3242,29 @@ function openProductPlanDialogV3(item, scope = "all", onSaved) {
         { once: true }
     );
 
+    function switchTab(tab) {
+        const owned = tab === "owned";
+        ownedTab.setAttribute("aria-pressed", String(owned));
+        purchaseTab.setAttribute("aria-pressed", String(!owned));
+        ownedPanel.hidden = !owned;
+        body.hidden = summaryContainer.hidden = footer.hidden = owned;
+        if (owned) renderOwned();
+    }
+    ownedTab.addEventListener("click", () => switchTab("owned"));
+    purchaseTab.addEventListener("click", () => switchTab("purchase"));
+    dialog.refreshInventory = updated => {
+        item = updated;
+        Object.keys(counts).forEach(id => delete counts[id]);
+        Object.assign(counts, getPurchasePlanCountsV3(item));
+        Object.keys(initialCounts).forEach(id => delete initialCounts[id]);
+        Object.assign(initialCounts, counts);
+        updateAllOptions();
+        if (!ownedPanel.hidden) renderOwned();
+    };
+    dialog.dataset.itemId = item.id;
+    dialog.onInventoryChanged = onSaved;
+    switchTab(initialTab);
+
     document.body.appendChild(dialog);
 
     updateSummary();
@@ -2707,7 +3293,7 @@ async function initShopping() {
             renderPrice("shopping", result);
             showError("");
             const selectedCategory = category.value;
-            const categories = [...new Set(result.items.map(item => item.category))];
+            const categories = [...new Set(result.items.filter(item => item.quantity > 0 || item.purchase_plan.products.length).map(item => item.category))];
             category.replaceChildren(new Option("すべてのカテゴリ", "all"),
                 ...categories.map(name => new Option(name, name)));
             category.value = categories.includes(selectedCategory) ? selectedCategory : "all";
@@ -2721,7 +3307,7 @@ async function initShopping() {
                     selected: planned,
                     short: shortage > 0
                 };
-                return required > 0 && (category.value === "all" || item.category === category.value) && matchesView[view.value];
+                return (required > 0 || planned) && (category.value === "all" || item.category === category.value) && matchesView[view.value];
             });
             const container = byId("shopping-items");
             container.replaceChildren(...rows.map(item => shoppingPlanCard(item, scope.value, () => render(item.id))));
@@ -2751,11 +3337,19 @@ function shoppingPlanCard(item, scope, onSaved) {
     const card = createElement("article", "shopping-plan-card");
     card.id = `shopping-item-${item.id}`;
     const heading = createElement("div", "shopping-plan-heading");
-    heading.appendChild(createElement("h3", "", item.name + (item.recommended_food ? "（推奨）" : "")));
+    const title = createElement("h3");
+    const details = createElement("button", "item-detail-title-button", item.name + (item.recommended_food ? "（推奨）" : ""));
+    details.type = "button";
+    details.addEventListener("click", () => openPurchasePlanForItem(item.id, scope, onSaved));
+    title.append(details);
+    heading.append(title);
     const edit = createPurchasePlanButton(item, scope, onSaved);
     if (edit) heading.appendChild(edit);
     card.appendChild(heading);
 
+    if (plan.products.length && item.management?.home && !Object.values(item.management).some(entry => entry.managed)) {
+        card.appendChild(createElement("p", "muted", "保存済みプラン・購入目標の集計対象外"));
+    }
     const inventory = createElement("div", "purchase-inventory-scopes");
     for (const [key, label, path] of [["home", "自宅備蓄", "/stock"], ["go", "非常持ち出し", "/backpack"]]) {
         if (!item[`${key}_required`]) continue;
@@ -2767,24 +3361,28 @@ function shoppingPlanCard(item, scope, onSaved) {
         inventory.appendChild(line);
     }
     card.appendChild(inventory);
+    const coverage = createElement("div");
+    renderPurchaseCoverage(coverage, item, plan);
+    card.append(coverage);
     if (!plan.products.length) {
-        card.appendChild(createElement("p", "muted", edit ? "商品未選択" : "購入候補の商品は未登録です。"));
+        card.appendChild(createElement("p", "muted", item.product_options?.some(product => product.selectable) ? "商品未選択" : "購入候補の商品は未登録です。"));
         return card;
     }
     for (const product of plan.products) {
         const row = createPlanProductRowV3(item, product);
-        const url = safeUrl(product.url);
-        if (url && !product.shared_charge) {
-            const link = createElement("a", "button button-outline", "購入先を見る");
-            link.href = url;
-            link.target = "_blank";
-            link.rel = "noopener noreferrer sponsored";
-            row.appendChild(link);
+        if (!product.shared_charge) {
+            const link = createProductStoreLink(product.url);
+            if (link) row.append(link);
+            const receive = createElement("button", "button button-outline", "届いた商品を登録");
+            receive.type = "button";
+            receive.disabled = product.quantity_per_package <= 0;
+            receive.addEventListener("click", () => openPurchasePlanForItem(item.id, scope, onSaved, "owned", product));
+            row.append(receive);
         }
         card.appendChild(row);
     }
     const summary = createElement("div", "plan-detail-summary");
     renderPlanSummaryV3(summary, item, plan);
-    card.appendChild(summary);
+    card.append(summary);
     return card;
 }

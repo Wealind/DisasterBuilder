@@ -2,6 +2,7 @@
 // 非常持ち出し管理
 
 let bpItems = [];
+let bpCatalog = [];
 let bpBags = [];
 let bpSelectedBag = null;
 let bpSelectedItem = null;
@@ -210,22 +211,23 @@ function bpCalculateBag(bag) {
 }
 
 function bpRenderMetrics() {
-    const readiness = bpItems.filter(item => !item.recommended_food);
-    const total = readiness.length;
     const carry = bpCarryOwnership();
-    const completed = readiness.filter(
-        item => bpLotHouseholdQuantity(item, carry) >= bpNumber(item.go_required)
-    ).length;
-    bpSetText( "bp-completed", completed );
-    bpSetText(
-        "bp-required-types",
-        `/ ${total}種類`
-    );
-    bpSetText(
-        "bp-shortage",
-        `残り${total - completed}種類`
-    );
-    bpSetProgress( "bp-preparation-progress", completed, total );
+    for (const priority of ["essential", "recommended"]) {
+        const required = bpItems.filter(item => item.basis
+            ? item.go_state === "active" && item.go_priority === priority
+            : (item.priority || "recommended") === priority);
+        const total = required.length;
+        const completed = required.filter(item => item.basis
+            ? item.go_shortage === 0
+            : bpLotHouseholdQuantity(item, carry) >= bpNumber(item.go_required)).length;
+        const prefix = `bp-${priority}`;
+        bpSetText(`${prefix}-completed`, completed);
+        bpSetText(`${prefix}-required`, `/ ${total}種類`);
+        bpSetText(`${prefix}-shortage`, `残り${total - completed}種類`);
+        bpSetProgress(`${prefix}-progress`, completed, total);
+        bpById(`${prefix}-progress`).parentElement.setAttribute(
+            "aria-valuenow", String(total ? Math.round(completed / total * 100) : 0));
+    }
     const lots = bpLotAllLots();
     const expired = lots.filter( lot => bpLotStatus(lot) === "expired" ).length;
     const expiring = lots.filter( lot => bpLotStatus(lot) === "soon" ).length;
@@ -257,7 +259,6 @@ function bpRenderBag() {
     if (!bag) {
         return;
     }
-    bpSetText( "bp-bag-name", bag.name );
     bpSetText(
         "bp-bag-capacity",
         `${bpFormat(bag.capacity)}L リュック`
@@ -304,19 +305,20 @@ function bpRenderBag() {
     );
 }
 
-function bpCreateItemCard(item) {
+function bpCreateItemCard(item, packedElsewhere) {
     const quantity = bpGetItemQuantity(item.id);
     const lots = bpGetItemLots(item.id);
     const card = bpElement( "button", "bp-item-card" );
     card.type = "button";
-    card.classList.toggle( "is-empty", quantity <= 0 );
+    card.classList.toggle("is-packed-elsewhere", packedElsewhere);
+    card.classList.toggle("is-empty", quantity <= 0 && !packedElsewhere);
     card.classList.toggle( "is-selected", String(bpSelectedItem) === String(item.id) );
     const image = bpElement( "div", "bp-item-image" );
     // 既存のカテゴリデザインを取得
     const design = getCategoryDesign(item.category);
     // カテゴリキーをカードに設定
     card.dataset.category = design.key;
-    if (quantity > 0) {
+    if (quantity > 0 || packedElsewhere) {
         const productImage = lots.find( lot => lot.imageUrl )?.imageUrl || "";
         bpRenderImage( image, productImage, bpGetCommonImage(item.name), item.name );
     } else {
@@ -324,15 +326,18 @@ function bpCreateItemCard(item) {
         empty.innerHTML = BP_ICONS.plus;
         image.append(empty);
     }
-    const name = bpElement( "div", "bp-item-name", item.name + (item.recommended_food ? "（推奨）" : "") );
+    const name = bpElement( "div", "bp-item-name", item.name + (item.external ? "（着用・別持参）" : item.go_state === "unmanaged" ? "（集計対象外・在庫あり）" : item.go_state === "unset" ? "（必要性未確認）" : "") );
     const quantityLabel = bpElement(
         "div",
         "bp-item-quantity",
         quantity > 0
             ? `${bpFormat(quantity)}${item.unit}`
-            : "未収納"
+            : packedElsewhere ? "別リュックに収納済み" : "未収納"
     );
-    card.append( image, name, quantityLabel );
+    card.append(image, name, quantityLabel);
+    if (item.go_rule?.endsWith(" B")) {
+        card.append(bpElement("div", "bp-detail-note", `リュックごとの目安 1${item.unit}`));
+    }
     const expired = lots.some(lot => bpLotStatus(lot) === "expired");
     const soon = lots.some(lot => bpLotStatus(lot) === "soon");
     card.classList.toggle("has-expired", expired);
@@ -340,9 +345,7 @@ function bpCreateItemCard(item) {
     if (expired || soon) card.title = expired ? "期限切れの商品が含まれています。" : "期限間近の商品が含まれています。";
     card.addEventListener("click", () => {
         bpSelectedItem = String(item.id);
-        bpManagementReturnItemId = null;
-        if (lots.length) bpOpenItemManagement(item.id);
-        else bpOpenLotDialog("add", item.id);
+        openPurchasePlanForItem(item.id, "go", null, "owned");
     });
     return card;
 }
@@ -352,50 +355,13 @@ function bpRenderItems() {
     container.replaceChildren();
     // リュック本体は収納用品に含めない
     const items = bpItems.filter(item => !isBackpackItem(item));
-    let packedCount = 0;
+    const otherBags = bpBags.filter(bag => bag.id !== bpSelectedBag && !bag.isPreview);
+    const otherLots = otherBags.flatMap(bag => bag.lots || []);
     for (const item of items) {
-        if (bpGetItemQuantity(item.id) > 0) {
-            packedCount++;
-        }
-        container.append( bpCreateItemCard(item) );
-    }
-    bpSetText(
-        "bp-item-count",
-        `${packedCount}種類収納済み`
-    );
-}
-
-function bpRenderUnassigned() {
-    const container = bpById( "bp-unassigned-items" );
-    container.replaceChildren();
-    const { unassigned } = bpCarryOwnership();
-    let count = 0;
-    for (const item of bpItems) {
-        if (isBackpackItem(item)) {
-            continue;
-        }
-        const quantity = unassigned[item.id] ?? 0;
-        if (quantity <= 0) {
-            continue;
-        }
-        count++;
-        const row = bpElement( "div", "bp-unassigned-row" );
-        row.append(
-            bpElement( "span", "", item.name ),
-            bpElement(
-                "strong",
-                "",
-                `${bpFormat(quantity)}${item.unit}`
-            )
-        );
-        container.append(row);
-    }
-    bpSetText(
-        "bp-unassigned-count",
-        `${count}種類`
-    );
-    if (count === 0) {
-        container.append( bpElement( "p", "bp-detail-note", "未収納用品はありません。" ) );
+        const packedElsewhere = item.go_household && item.go_required > 0 && !bpGetItemLots(item.id).length &&
+            otherLots.filter(lot => String(lot.itemId) === String(item.id) && bpLotStatus(lot) !== "expired")
+                .reduce((sum, lot) => sum + bpNumber(lot.quantity), 0) >= item.go_required;
+        container.append(bpCreateItemCard(item, packedElsewhere));
     }
 }
 
@@ -482,7 +448,7 @@ function bpCloseBagDialog() {
 }
 // 登録・編集
 
-function bpSubmitBag(event) {
+async function bpSubmitBag(event) {
     event.preventDefault();
     bpShowFormError("");
     const name = bpById("bp-form-name") .value.trim();
@@ -548,7 +514,7 @@ function bpSubmitBag(event) {
         bpSelectedBag = bag.id;
         bpSelectedItem = null;
         bpCloseBagDialog();
-        bpRender();
+        await refreshItemDetailsPage();
     } catch (error) {
         bpShowFormError(
             `保存に失敗しました：${error.message}`
@@ -557,7 +523,7 @@ function bpSubmitBag(event) {
 }
 // リュック削除
 
-function bpDeleteBag() {
+async function bpDeleteBag() {
     const bag = bpBags.find( entry => entry.id === bpEditingBagId );
     if (!bag || bag.isPreview) {
         return;
@@ -579,7 +545,7 @@ function bpDeleteBag() {
         bpSelectedBag = bpBags[0]?.id || null;
         bpSelectedItem = null;
         bpCloseBagDialog();
-        bpRender();
+        await refreshItemDetailsPage();
     } catch (error) {
         bpShowFormError(
             `削除に失敗しました：${error.message}`
@@ -588,16 +554,8 @@ function bpDeleteBag() {
 }
 
 function bpInitBagManagement() {
-    const addButton = bpById("bp-add-bag");
-    if (!addButton) {
-        return;
-    }
-    if (addButton.dataset.initialized === "true") {
-        return;
-    }
-    addButton.dataset.initialized = "true";
-    addButton.addEventListener( "click", () => bpOpenBagDialog("add") );
-    bpById("bp-edit-bag") .addEventListener( "click", () => bpOpenBagDialog("edit") );
+    bpById("bp-add-bag")?.addEventListener("click", () => bpOpenBagDialog("add"));
+    bpById("bp-edit-bag")?.addEventListener("click", () => bpOpenBagDialog("edit"));
     bpById("bp-cancel-bag") .addEventListener( "click", bpCloseBagDialog );
     bpById("bp-delete-bag") .addEventListener( "click", bpDeleteBag );
     bpById("bp-bag-form") .addEventListener( "submit", bpSubmitBag );
@@ -684,6 +642,7 @@ function bpLotHouseholdQuantity(item, carry = bpCarryOwnership()) {
 // 重量・容量
 
 function bpLotGetMeasure(lot, item, type) {
+    if (item?.external) return 0;
     const key = type === "weight" ? "unitWeightKg" : "unitVolumeL";
     if (
         Object.prototype.hasOwnProperty.call( lot, key )
@@ -715,10 +674,11 @@ function bpLotUpdateEstimate() {
 function bpOpenLotDialog(
     mode,
     itemId,
-    lotId = null
+    lotId = null,
+    arrival = null
 ) {
     const bag = bpGetSelectedBag();
-    const item = bpLotGetItem(itemId);
+    const item = bpLotGetItem(itemId) || bpCatalog.find(row => row.id === itemId);
     if (!bag || !item) {
         return;
     }
@@ -731,7 +691,7 @@ function bpOpenLotDialog(
     if (mode !== "add" && !lot) {
         return;
     }
-    bpLotEditState = { mode, bagId: bag.id, itemId: String(item.id), lotId };
+    bpLotEditState = { mode, bagId: bag.id, itemId: String(item.id), lotId, arrival };
     const isConsume = mode === "consume";
     bpById("bp-lot-form").reset();
     bpLotShowError("");
@@ -754,16 +714,16 @@ function bpOpenLotDialog(
         "bp-lot-form-bag-name",
         `収納先：${bag.name}`
     );
-    const purchase = mode === "add" ? createPurchasePlanButton(item, "go") : null;
+    const purchase = mode === "add" && !byId("product-plan-dialog")?.open ? createPurchasePlanButton(item, "go") : null;
     const purchaseSlot = bpById("bp-lot-purchase");
     purchaseSlot.hidden = !purchase;
     purchaseSlot.replaceChildren(...(purchase ? [purchase] : []));
-    bpRenderImage( bpById("bp-lot-form-image"), lot?.imageUrl || "", bpGetCommonImage(item.name), item.name );
+    bpRenderImage( bpById("bp-lot-form-image"), arrival?.product.image_url || lot?.imageUrl || "", bpGetCommonImage(item.name), item.name );
     bpById( "bp-lot-detail-fields" ).hidden = isConsume;
     bpById( "bp-lot-registration-fields" ).hidden = isConsume;
     bpById( "bp-lot-reason-field" ).hidden = !isConsume;
     bpById( "bp-lot-name" ).required = !isConsume;
-    bpById("bp-lot-name").value = lot?.name || item.name;
+    bpById("bp-lot-name").value = arrival?.product.name || lot?.name || item.name;
     bpSetText(
         "bp-lot-quantity-label",
         `${isConsume ? "処理数量" : "収納数量"}` +
@@ -771,7 +731,8 @@ function bpOpenLotDialog(
     );
     const quantityInput = bpById( "bp-lot-quantity" );
     quantityInput.removeAttribute("max");
-    quantityInput.value = lot?.quantity ?? 1;
+    quantityInput.readOnly = Boolean(arrival);
+    quantityInput.value = arrival ? arrival.packages * arrival.product.quantity_per_package : lot?.quantity ?? 1;
     if (isConsume) {
         quantityInput.max = lot.quantity;
     }
@@ -790,13 +751,10 @@ function bpOpenLotDialog(
     const unitVolume = lot ? bpLotGetMeasure(lot, item, "volume") : bpGetUnitMeasure(item, "volume");
     bpById("bp-lot-weight").value = unitWeight === null ? "" : bpLotRound(unitWeight);
     bpById("bp-lot-volume").value = unitVolume === null ? "" : bpLotRound(unitVolume);
-    bpById("bp-lot-image-url").value = lot?.imageUrl || "";
+    bpById("bp-lot-image-url").value = arrival?.product.image_url || lot?.imageUrl || "";
     bpSetText( "bp-lot-submit", mode === "add" ? "登録する" : mode === "edit" ? "保存する" : "確定する" );
     bpLotUpdateExpiryField();
     bpLotUpdateEstimate();
-    const management = bpGetManagementDialog();
-    bpManagementReturnItemId = management.open ? String(itemId) : null;
-    if (management.open) management.close();
     bpById("bp-lot-dialog").showModal();
 }
 
@@ -830,6 +788,7 @@ function bpSubmitLot(event) {
     const existing = index >= 0 ? bag.lots[index] : null;
     const now = new Date().toISOString();
     let consumption = null;
+    let receivedLots = [];
     // 消費・廃棄
     if (state.mode === "consume") {
         if (
@@ -904,6 +863,7 @@ function bpSubmitLot(event) {
             ...existing,
             id: existing?.id || bpNewBagId(),
             itemId: state.itemId,
+            unit: existing?.unit || bpLotGetItem(state.itemId)?.unit,
             name,
             quantity: bpLotRound(quantity),
             purchased,
@@ -919,13 +879,16 @@ function bpSubmitLot(event) {
         if (state.mode === "edit") {
             bag.lots[index] = lot;
         } else {
-            bag.lots.push(lot);
+            receivedLots = state.arrival ? receivedProductLots(lot, state.arrival) : [lot];
+            bag.lots.push(...receivedLots);
         }
-        bpRecordHistory(bag, state.mode, lot, lot.quantity, now);
+        for (const saved of receivedLots.length ? receivedLots : [lot]) {
+            bpRecordHistory(bag, state.mode, saved, saved.quantity, now);
+        }
     }
     bag.updatedAt = now;
     try {
-        bpSaveBags(nextBags, consumption);
+        saveReceivedInventory(state.arrival, () => bpSaveBags(nextBags, consumption), receivedLots);
     } catch (error) {
         bpLotShowError(
             `保存に失敗しました：${error.message}`
@@ -1028,71 +991,17 @@ function bpCreateLotRow(item, lot) {
     return row;
 }
 
-let bpManagementItemId = null;
 
-let bpManagementReturnItemId = null;
 // ダイアログ取得
 
-function bpGetManagementDialog() {
-    return bpById( "bp-item-management-dialog" );
-}
-
-function bpCloseItemManagement() {
-    const dialog = bpGetManagementDialog();
-    if (dialog?.open) {
-        dialog.close();
-    }
-    bpManagementItemId = null;
-    bpSelectedItem = null;
-    bpRenderItems();
-}
-// 管理ダイアログを開く
-
-function bpOpenItemManagement(itemId) {
+function bpRenderItemManagement(container, item) {
     const bag = bpGetSelectedBag();
-    const item = bpLotGetItem(itemId);
-    const dialog = bpGetManagementDialog();
-    if (!bag || !item || !dialog) {
-        return;
-    }
-    bpManagementItemId = String(itemId);
-    bpSelectedItem = String(itemId);
-    bpRenderItemManagement();
-    if (!dialog.open) {
-        dialog.showModal();
-    }
-}
-// 管理ダイアログ描画
-
-function bpRenderItemManagement() {
-    const container = bpById( "bp-item-management-content" );
-    const bag = bpGetSelectedBag();
-    const item = bpLotGetItem( bpManagementItemId );
-    if (!container || !bag || !item) {
-        return;
-    }
+    if (!bag || !item) return;
     container.replaceChildren();
     const lots = bpGetItemLots(item.id);
     const quantity = bpGetItemQuantity(item.id);
-    const householdQuantity = bpLotHouseholdQuantity(item);
+    const householdQuantity = item.basis ? item.go_owned : bpLotHouseholdQuantity(item);
     const required = bpNumber(item.go_required);
-    // ヘッダー
-    const heading = bpElement( "div", "bp-management-heading" );
-    const headingInfo = bpElement("div");
-    headingInfo.append(
-        bpElement( "h2", "", item.name ),
-        bpElement(
-            "div",
-            "bp-detail-note",
-            `収納先：${bag.name}`
-        )
-    );
-    const closeButton = bpElement( "button", "bp-management-close", "×" );
-    closeButton.type = "button";
-    closeButton.setAttribute( "aria-label", "閉じる" );
-    closeButton.addEventListener( "click", bpCloseItemManagement );
-    heading.append( headingInfo, closeButton );
-    container.append(heading);
     // 商品画像・収納数量
     const overview = bpElement( "div", "bp-management-overview" );
     const image = bpElement( "div", "bp-management-image" );
@@ -1127,6 +1036,9 @@ function bpRenderItemManagement() {
     summary.append( mainQuantity, quantities, progress );
     overview.append( image, summary );
     container.append(overview);
+    if (item.basis) container.append(createStockRuleDetails(item, "go", lots, async () => {
+        await refreshItemDetailsPage();
+    }));
     // 登録済み商品一覧
     const products = bpElement( "div", "bp-management-products" );
     const listHeading = bpElement( "div", "bp-lot-list-heading" );
@@ -1189,51 +1101,17 @@ function bpRenderItemManagement() {
         container.append( bpElement( "div", "bp-lot-notice", notices.join("・") ) );
     }
     // フッター
-    const footer = bpElement( "div", "bp-management-footer" );
-    const footerClose = bpLotButton( "閉じる", bpCloseItemManagement );
-    footerClose.classList.add( "bp-management-footer-close" );
-    const purchase = createPurchasePlanButton(item, "go");
-    footer.append(bpLotButton("自宅備蓄から移動"));
-    if (purchase) footer.appendChild(purchase);
-    footer.appendChild(footerClose);
-    container.append(footer);
+    const remove = createRemoveManagedButton(item, "go", refreshItemDetailsPage);
+    if (remove) container.append(remove);
 }
 
-function bpManagementHandleLotClose() {
+async function bpManagementHandleLotClose() {
     bpLotEditState = null;
-    bpRender();
-    const returnItemId = bpManagementReturnItemId;
-    bpManagementReturnItemId = null;
-    if (returnItemId !== null) {
-        const lots = bpGetItemLots(returnItemId);
-        if (lots.length > 0) {
-            // 登録・編集・部分消費後は
-            // 最新データで管理画面を再表示
-            bpOpenItemManagement( returnItemId );
-            return;
-        }
-    }
-    // 全数量を消費・廃棄した場合、
-    // または直接新規登録した場合は
-    // リュック構成画面に戻る
-    bpManagementItemId = null;
-    bpSelectedItem = null;
-    bpRenderItems();
+    await refreshItemDetailsPage();
 }
-// イベント登録
 
 function bpInitItemManagement() {
-    const dialog = bpGetManagementDialog();
-    const lotDialog = bpById( "bp-lot-dialog" );
-    if (!dialog || !lotDialog) {
-        return;
-    }
-    if (dialog.dataset.initialized === "true") {
-        return;
-    }
-    dialog.dataset.initialized = "true";
-    dialog.addEventListener( "cancel", function (event) { event.preventDefault(); bpCloseItemManagement(); } );
-    lotDialog.addEventListener( "close", bpManagementHandleLotClose );
+    bpById("bp-lot-dialog").addEventListener("close", bpManagementHandleLotClose);
 }
 
 function bpLotUpdateExpiryField() {
@@ -1251,7 +1129,7 @@ function bpRecordHistory(bag, action, lot, quantity, timestamp) {
 }
 
 
-function bpDeleteLot(item, lot) {
+async function bpDeleteLot(item, lot) {
     if (!window.confirm(`「${lot.name}」の登録を削除しますか？（消費・廃棄とは区別されます）`)) return;
     const next = JSON.parse(JSON.stringify(bpBags));
     const bag = next.find(b => b.id === bpSelectedBag);
@@ -1260,22 +1138,22 @@ function bpDeleteLot(item, lot) {
     bag.updatedAt = new Date().toISOString();
     bpRecordHistory(bag, "delete", lot, lot.quantity, bag.updatedAt);
     try { bpSaveBags(next); } catch (error) { window.alert(`削除に失敗しました：${error.message}`); return; }
-    if (bpGetItemLots(item.id).length) bpRenderItemManagement();
-    else bpCloseItemManagement();
-    bpRender();
+    await refreshItemDetailsPage();
+
 }
 
 function bpRender() {
+    if (!bpById("bp-items")) return;
     const bag = bpGetSelectedBag();
-    const workspace = bpById("bp-items").closest(".bp-workspace");
+    const workspace = bpById("bp-items").closest(".bp-workspace-body");
     workspace.hidden = !bag;
     const empty = bpById("bp-no-bags");
     empty.hidden = Boolean(bag);
     bpRenderTabs();
     bpById("bp-add-bag").disabled = false;
+    bpById("bp-edit-bag").hidden = !bag;
     bpById("bp-edit-bag").disabled = !bag;
     if (bag) { bpRenderBag(); bpRenderItems(); }
-    bpRenderUnassigned();
     bpRenderMetrics();
 }
 
@@ -1299,14 +1177,26 @@ function bpInitLotManagement() {
         bpById(id) .addEventListener( "input", bpLotUpdateEstimate );
     }
 }
+async function bpRefreshManagement() {
+    const result = await fetchCalculation();
+    bpCatalog = result.items;
+    bpItems = managedStockItems(bpCatalog, "go");
+    bpRender();
+}
+
 async function initBackpack() {
+    if (!bpById("bp-lot-form")) return;
+    bpInitBagManagement();
+    bpInitLotManagement();
+    bpInitItemManagement();
     if (!bpById("bp-items")) return;
     try {
-        bpInitBagManagement();
-        bpInitLotManagement();
-        bpInitItemManagement();
+        bpById("bp-add-managed-item").addEventListener("click", () =>
+            openManagedStockPicker(bpCatalog, "go", null, bpRefreshManagement));
         const result = await fetchCalculation();
-        bpItems = result.items.filter(item => bpNumber(item.go_required) > 0);
+        bpCatalog = result.items;
+        bpItems = managedStockItems(bpCatalog, "go");
+        bpById("bp-add-managed-item").disabled = false;
         bpBags = bpCreatePreviewBags(result);
         bpSelectedBag = bpBags[0]?.id || null;
         bpSelectedItem = null;

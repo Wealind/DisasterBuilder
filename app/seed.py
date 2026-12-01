@@ -339,7 +339,9 @@ FIXED_TYPES = (
 # マスターデータ登録
 # ========================================
 
-def seed_data():
+def seed_data(standard=False):
+
+    from app.stock_master import LEGACY_NAMES, apply_master
 
     db = SessionLocal()
 
@@ -395,6 +397,9 @@ def seed_data():
         # 防災用品登録・更新
         # ====================================
 
+        current_names = {old: new for new, old in LEGACY_NAMES.items()}
+        existing_names = {name for (name,) in db.query(Item.name)}
+        standard = standard or "給水袋・ポリタンク" in existing_names
         for order, row in enumerate(ITEMS, start=1):
 
             (
@@ -410,7 +415,7 @@ def seed_data():
 
             item = (
                 db.query(Item)
-                .filter_by(name=name)
+                .filter_by(name=current_names.get(name) if current_names.get(name) in existing_names else name)
                 .first()
             )
 
@@ -501,7 +506,7 @@ def seed_data():
 
         for item_name, name, quantity, price in PRODUCTS:
 
-            item = items[item_name]
+            item = items.get(current_names.get(item_name)) or items[item_name]
 
             product = (
                 db.query(Product)
@@ -540,6 +545,8 @@ def seed_data():
         # 保存
         # ====================================
 
+        if standard:
+            apply_master(db)
         db.commit()
 
         print("New products:", added_products)
@@ -558,4 +565,4 @@ def seed_data():
 
 if __name__ == "__main__":
 
-    seed_data()
+    seed_data(standard=True)

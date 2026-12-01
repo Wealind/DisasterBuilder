@@ -15,20 +15,25 @@
     </title>
 
     <link rel="stylesheet"
-          href="{{ url_for('static', path='/css/style.css') }}?v=inventory-navigation">
+          href="{{ url_for('static', path='/css/style.css') }}?v=item-details">
 
     <script defer
             src="https://unpkg.com/lucide@0.456.0/dist/umd/lucide.min.js">
     </script>
 
     <script defer
-            src="{{ url_for('static', path='/js/main.js') }}?v=food-card-reset">
+            src="{{ url_for('static', path='/js/main.js') }}?v=item-details">
     </script>
 
     <script defer
-            src="{{ url_for('static', path='/js/stock.js') }}">
+            src="{{ url_for('static', path='/js/stock.js') }}?v=item-details">
     </script>
 
+    <script defer src="{{ url_for('static', path='/js/backpack.js') }}?v=item-details"></script>
+    {% if active_page in ['dashboard', 'stock', 'backpack', 'shopping'] %}
+    <link rel="stylesheet" href="{{ url_for('static', path='/css/backpack.css') }}?v=item-details">
+    <link rel="stylesheet" href="{{ url_for('static', path='/css/stock.css') }}?v=item-details">
+    {% endif %}
 </head>
 
 <body>
@@ -214,6 +219,9 @@
 
     </main>
 
+    {% if active_page in ['dashboard', 'stock', 'backpack', 'shopping'] %}
+    {% include 'inventory_dialogs.html' %}
+    {% endif %}
 </body>
 
 </html>

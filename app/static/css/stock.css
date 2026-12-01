@@ -43,37 +43,6 @@
     cursor: pointer;
 }
 
-.stock-preparation-values {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-bottom: 8px;
-}
-
-.stock-preparation-count {
-    display: flex;
-    align-items: baseline;
-    gap: 5px;
-    white-space: nowrap;
-}
-
-.stock-preparation-count strong {
-    font-size: 25px;
-    font-weight: 600;
-    color: #347d65;
-}
-
-.stock-preparation-count span {
-    font-size: 14px;
-    color: #697d70;
-}
-
-#stock-shortage {
-    font-size: 14px;
-}
-
 .stock-expiry-metrics {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -176,7 +145,9 @@
     min-width: 150px;
 }
 
-#stock-add {
+.stock-toolbar-actions {
+    display: flex;
+    gap: 8px;
     margin-left: auto;
 }
 
@@ -186,8 +157,6 @@
 ======================================== */
 
 .stock-category-list {
-    --stock-card-width: 126px;
-    --stock-card-gap: 8px;
     --stock-group-padding: 12px;
     display: flex;
     flex-wrap: wrap;
@@ -197,8 +166,8 @@
 
 .stock-category-group {
     box-sizing: border-box;
-    width: min(100%, calc(var(--stock-columns) * (var(--stock-card-width) + var(--stock-card-gap))
-        - var(--stock-card-gap) + 2 * var(--stock-group-padding)));
+    width: min(100%, calc(var(--stock-columns) * (var(--supply-card-width) + var(--supply-card-gap))
+        - var(--supply-card-gap) + 2 * var(--stock-group-padding)));
     padding: var(--stock-group-padding);
     border-radius: var(--radius);
     background: color-mix(in srgb, var(--category-bg, #e3eddf) 64%, white);
@@ -228,16 +197,6 @@
     height: 18px;
 }
 
-.stock-category-cards {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--stock-card-width)), var(--stock-card-width)));
-    gap: var(--stock-card-gap);
-}
-
-@media (max-width: 480px) {
-    .stock-category-list { --stock-card-width: 124px; }
-}
-
 .stock-empty {
     width: 100%;
     padding: 24px;
@@ -264,16 +223,26 @@
    登録済み商品
 ======================================== */
 
-.stock-category-cards .stock-item-card { height: 240px; }
-.stock-item-card .bp-item-image { max-width: 112px; flex: none; }
-.stock-item-card .bp-item-name { min-height: 2.5em; line-height: 1.25; }
 .stock-item-card .stock-progress { width: 100%; margin-top: 6px; height: 5px; flex: none; }
 .stock-item-card .bp-item-quantity { color: var(--bp-category-color, #347d65); }
-.stock-item-status { margin-top: 5px; font-size: 11px; color: var(--muted); }
-.stock-item-card[data-state="registered"] .stock-item-status { color: var(--warning); }
-.stock-item-card[data-state="complete"] .stock-item-status { color: var(--success); font-weight: 700; }
-.stock-management-quantities { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-bottom: 12px; }
-.stock-management-quantities strong { display: block; }
+.stock-item-priority {
+    margin-top: 6px;
+    padding: 2px 10px;
+    border-radius: 6px;
+    background: #eef0ec;
+    color: #526157;
+    font-size: 11px;
+}
+
+.stock-item-priority.essential {
+    background: #dcece1;
+    color: #28634b;
+}
+
+.stock-item-priority.optional {
+    background: #f1ebdf;
+    color: #65573b;
+}
 #stock-management .stock-lot { flex-wrap: wrap; }
 #stock-management .stock-lot-right { margin-left: auto; }
 .stock-lots {

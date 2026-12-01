@@ -70,6 +70,10 @@ app.mount(
 
 class CalculateRequest(BaseModel):
 
+    managed_items: dict[str, list[str]] = Field(default_factory=dict)
+    stock_settings: dict = Field(default_factory=dict)
+    stock_details: dict = Field(default_factory=dict)
+
     registered_backpacks: int | None = Field(default=None, ge=0)
 
     # 家族構成

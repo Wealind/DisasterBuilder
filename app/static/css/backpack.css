@@ -1,4 +1,4 @@
-.bp-metrics, .bp-workspace, .bp-unassigned {
+.bp-metrics, .bp-workspace {
     background: #ffffff;
     border: 1px solid #dce5da;
     border-radius: 12px;
@@ -26,27 +26,49 @@
     margin-bottom: 10px;
 }
 
-.bp-preparation-values {
+.stock-preparation-groups {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+}
+
+.stock-preparation-label {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    margin-bottom: 6px;
+}
+
+.stock-preparation-values {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 10px;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 8px;
 }
 
-.bp-preparation-values strong {
+.stock-preparation-count {
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+    white-space: nowrap;
+}
+
+.stock-preparation-count strong {
     font-size: 25px;
+    font-weight: 600;
     color: #347d65;
 }
 
-#bp-required-types {
-    color: #697d70;
+.stock-preparation-count span {
     font-size: 14px;
+    color: #697d70;
 }
 
-#bp-shortage {
+.stock-preparation-values .stock-shortage {
     color: #b65b28;
-    font-size: 14px;
+    font-size: 12px;
 }
 
 .bp-expiry-grid {
@@ -102,15 +124,6 @@
     background: #bc4949;
 }
 
-.bp-toolbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 16px;
-    flex-wrap: wrap;
-}
-
 .bp-tabs {
     display: flex;
     align-items: center;
@@ -157,15 +170,17 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
+    flex-wrap: wrap;
     padding-bottom: 16px;
     margin-bottom: 20px;
     border-bottom: 1px solid #e2e9df;
 }
 
-.bp-workspace-heading h2 {
-    font-size: 20px;
-    color: #30483e;
-    margin: 0;
+.bp-workspace-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
 }
 
 .bp-workspace-body {
@@ -277,15 +292,16 @@
     margin: 0;
 }
 
-.bp-items-heading span {
-    font-size: 13px;
-    color: #697d70;
+:root {
+    --supply-card-width: 136px;
+    --supply-card-height: 250px;
+    --supply-card-gap: 8px;
 }
 
-.bp-items-grid {
+:is(.bp-items-grid, .stock-category-cards) {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-    gap: 10px;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--supply-card-width)), var(--supply-card-width)));
+    gap: var(--supply-card-gap);
 }
 
 .bp-item-card {
@@ -302,9 +318,15 @@
     font: inherit;
     transition: border-color 0.15s ease,
         background 0.15s ease;
-    max-width: 200px;
-    height: 100%;
+    box-sizing: border-box;
+    max-width: var(--supply-card-width);
+    height: var(--supply-card-height);
     justify-self: center;
+}
+
+.bp-item-card.is-packed-elsewhere {
+    filter: grayscale(1) contrast(0.65) brightness(0.93);
+    background-color: #f3f3f3;
 }
 
 .bp-item-card:hover {
@@ -339,8 +361,8 @@
     justify-content: center;
     overflow: hidden;
     border-radius: 6px;
-    max-width: 180px;
-    max-height: 180px;
+    max-width: 114px;
+    flex: none;
     background: var(
         --bp-category-bg,
         #f3f6f0
@@ -378,6 +400,8 @@
     font-weight: 600;
     text-align: center;
     margin-top: 8px;
+    min-height: 2.5em;
+    line-height: 1.25;
     overflow-wrap: anywhere;
 }
 
@@ -423,7 +447,7 @@
     cursor: pointer;
 }
 
-.bp-small-button:disabled, .bp-toolbar button:disabled {
+.bp-small-button:disabled, .bp-workspace-actions button:disabled {
     opacity: 0.5;
     cursor: default;
 }
@@ -431,48 +455,6 @@
 .bp-detail-note {
     font-size: 13px;
     color: #697d70;
-}
-
-.bp-unassigned {
-    padding: 18px;
-}
-
-.bp-unassigned-heading {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-}
-
-.bp-unassigned-heading h3 {
-    margin: 0 0 5px;
-    color: #30483e;
-    font-size: 16px;
-}
-
-.bp-unassigned-heading p {
-    margin: 0;
-    color: #697d70;
-    font-size: 13px;
-}
-
-.bp-unassigned-heading strong {
-    color: #b65b28;
-    white-space: nowrap;
-}
-
-.bp-unassigned-items {
-    margin-top: 12px;
-}
-
-.bp-unassigned-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 10px 0;
-    border-top: 1px solid #e2e9df;
-    font-size: 14px;
-    color: #30483e;
 }
 
 .bp-error {
@@ -638,7 +620,7 @@
     background: #f9e9e9;
 }
 
-.bp-bag-dialog [hidden], .bp-workspace[hidden] {
+.bp-bag-dialog [hidden], .bp-workspace-body[hidden] {
     display: none;
 }
 
@@ -870,40 +852,6 @@
     background: rgba(24, 42, 34, 0.45);
 }
 
-.bp-management-heading {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 16px;
-    padding-bottom: 16px;
-    margin-bottom: 18px;
-    border-bottom: 1px solid #dce5da;
-}
-
-.bp-management-heading h2 {
-    margin: 0 0 6px;
-    font-size: 22px;
-}
-
-.bp-management-close {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 32px;
-    height: 32px;
-    padding: 0;
-    border: none;
-    border-radius: 6px;
-    background: transparent;
-    color: #697d70;
-    font-size: 26px;
-    cursor: pointer;
-}
-
-.bp-management-close:hover {
-    background: #f1f5ee;
-}
-
 .bp-management-overview {
     display: flex;
     align-items: center;
@@ -986,10 +934,6 @@
     border-top: 1px solid #dce5da;
 }
 
-.bp-management-footer-close {
-    margin-left: auto;
-}
-
 .bp-error[hidden] {
     display: none;
 }
@@ -1022,17 +966,6 @@
         gap: 18px;
     }
 
-    .bp-item-card {
-        padding: 7px;
-    }
-
-    .bp-item-name {
-        font-size: 12px;
-    }
-
-    .bp-items-grid {
-        grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
-    }
 }
 
 @media (max-width: 768px) {
@@ -1070,11 +1003,6 @@
 
     .bp-bag-image, .bp-bag-description {
         grid-column: 1 / -1;
-    }
-
-    .bp-items-grid {
-        grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
-        gap: 8px;
     }
 
     .bp-stat-value strong {

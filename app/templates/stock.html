@@ -6,8 +6,6 @@
 
 {% block content %}
 
-<link rel="stylesheet" href="{{ url_for('static', path='/css/backpack.css') }}">
-<link rel="stylesheet" href="{{ url_for('static', path='/css/stock.css') }}">
 
 <div class="page-heading">
     <h1>自宅備蓄管理</h1>
@@ -26,34 +24,24 @@
             備蓄の準備状況
         </div>
 
-        <button type="button"
-                class="stock-preparation-button"
-                data-stock-filter="short">
-
-            <div class="stock-preparation-values">
-
-                <div class="stock-preparation-count">
-                    <strong id="stock-completed">0</strong>
-                    <span id="stock-required-types">
-                        / 0種類
-                    </span>
+        <div class="stock-preparation-groups">
+            {% for priority, label in [('essential', '必須備蓄品'), ('recommended', '推奨備蓄品')] %}
+            <button type="button" class="stock-preparation-button" data-stock-filter="short-{{ priority }}">
+                <span class="stock-preparation-label">{{ label }}</span>
+                <div class="stock-preparation-values">
+                    <div class="stock-preparation-count">
+                        <strong id="stock-{{ priority }}-completed">0</strong>
+                        <span id="stock-{{ priority }}-required">/ 0種類</span>
+                    </div>
+                    <span id="stock-{{ priority }}-shortage" class="stock-shortage">残り0種類</span>
                 </div>
-
-                <span id="stock-shortage"
-                      class="stock-shortage">
-                    残り0種類
-                </span>
-
-            </div>
-
-            <div class="stock-progress">
-                <div class="stock-progress-fill"
-                     id="stock-preparation-progress"
-                     style="width: 0%">
+                <div id="stock-{{ priority }}-progress" class="stock-progress" role="progressbar"
+                     aria-label="{{ label }}の準備状況" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                    <div class="stock-progress-fill" style="width: 0%"></div>
                 </div>
-            </div>
-
-        </button>
+            </button>
+            {% endfor %}
+        </div>
 
     </div>
 
@@ -129,16 +117,20 @@
     <select id="stock-filter" aria-label="備蓄の状態">
         <option value="all">すべて</option>
         <option value="short">不足のみ</option>
+        <option value="short-essential">必須の不足のみ</option>
+        <option value="short-recommended">推奨の不足のみ</option>
         <option value="expired">期限切れ</option>
         <option value="soon">期限間近</option>
         <option value="unknown">期限未確認</option>
+        <option value="essential">必須備蓄品</option>
+        <option value="recommended">推奨備蓄品</option>
+        <option value="optional">任意備蓄品</option>
     </select>
 
-    <button type="button"
-            class="button"
-            id="stock-add">
-        ＋ 備蓄を登録
-    </button>
+    <div class="stock-toolbar-actions">
+        <button type="button" class="button button-outline" id="stock-add-managed-item">＋ 用品を追加</button>
+        <button type="button" class="button" id="stock-add">＋ 備蓄を登録</button>
+    </div>
 
 </div>
 
@@ -150,115 +142,5 @@
     <p class="muted">読み込み中...</p>
 </div>
 
-
-<dialog id="stock-management" class="bp-bag-dialog bp-item-management-dialog" aria-labelledby="stock-management-title"></dialog>
-
-<!-- 登録・編集ダイアログ -->
-
-<dialog id="stock-dialog" class="stock-dialog">
-
-    <form id="stock-form">
-
-        <h2 id="stock-dialog-title">備蓄の登録</h2>
-
-        <label for="stock-item">用品の種類</label>
-        <select id="stock-item" required></select>
-
-        <div id="stock-detail-fields">
-
-            <label for="stock-name">商品名</label>
-
-            <input id="stock-name"
-                   type="text"
-                   placeholder="不明の場合は空欄">
-
-        </div>
-
-        <div id="stock-food-bundle-field" hidden>
-            <label for="stock-food-bundle">総合セットの確認済み内訳をまとめて登録</label>
-            <select id="stock-food-bundle"></select>
-            <p id="stock-food-bundle-summary" class="stock-muted"></p>
-        </div>
-
-        <label for="stock-quantity">
-            数量
-            <span id="stock-unit"></span>
-        </label>
-
-        <input id="stock-quantity"
-               type="number"
-               min="0.000001"
-               step="any"
-               required>
-
-        <div id="stock-date-fields">
-
-            <label for="stock-purchased">購入日</label>
-            <input id="stock-purchased" type="date">
-
-            <label for="stock-expiry-mode">期限管理</label>
-
-            <select id="stock-expiry-mode">
-                <option value="unknown">
-                    期限未確認
-                </option>
-                <option value="date">
-                    期限を登録する
-                </option>
-                <option value="none">
-                    期限管理対象外
-                </option>
-            </select>
-
-            <div id="stock-expiry-field" hidden>
-
-                <label for="stock-expiry">
-                    賞味期限・使用期限
-                </label>
-
-                <input id="stock-expiry" type="date">
-
-            </div>
-
-            <label for="stock-location">保管場所</label>
-
-            <input id="stock-location"
-                   type="text"
-                   placeholder="例：キッチン収納">
-
-        </div>
-
-        <div id="stock-reason-field" hidden>
-
-            <label for="stock-reason">理由</label>
-
-            <select id="stock-reason">
-                <option value="consume">消費</option>
-                <option value="discard">廃棄</option>
-            </select>
-
-        </div>
-
-        <p id="stock-dialog-error" class="error"></p>
-
-        <div class="stock-dialog-actions">
-
-            <button type="button"
-                    class="button button-outline"
-                    id="stock-cancel">
-                キャンセル
-            </button>
-
-            <button type="submit"
-                    class="button"
-                    id="stock-submit">
-                登録する
-            </button>
-
-        </div>
-
-    </form>
-
-</dialog>
 
 {% endblock %}

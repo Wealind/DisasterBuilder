@@ -19,40 +19,6 @@
     <a href="/settings" class="button button-outline">条件を変更</a>
 </div>
 
-<div class="dashboard-summary" aria-label="用品の概要" aria-live="polite">
-    <div class="metric-card"><span>必要用品</span><strong id="required-count">-</strong></div>
-    <div class="metric-card"><span>準備完了</span><strong id="completed-count" class="text-success">-</strong></div>
-    <div class="metric-card"><span>不足用品</span><strong id="shortage-count" class="text-shortage">-</strong></div>
-</div>
-
-<p class="error" id="page-error" role="alert"></p>
-
-<section class="dashboard-section" aria-labelledby="essentials-heading">
-    <div class="section-heading">
-        <h2 id="essentials-heading">最優先で準備したい用品</h2>
-        <div class="dashboard-filters" role="group" aria-label="用品の表示対象">
-            <button type="button" data-dashboard-storage="all" aria-pressed="true">すべて</button>
-            <button type="button" data-dashboard-storage="home" aria-pressed="false">在宅備蓄</button>
-            <button type="button" data-dashboard-storage="go" aria-pressed="false">非常持ち出し</button>
-        </div>
-    </div>
-    <div id="priority-items" class="priority-grid" aria-live="polite">
-        <p class="muted">用品を計算中です…</p>
-    </div>
-</section>
-
-<section class="dashboard-section" aria-labelledby="priority-heading">
-    <div class="section-heading">
-        <h2 id="priority-heading">その他の優先して準備したい用品</h2>
-    </div>
-    <div id="other-priority-items" class="priority-grid priority-grid-compact" aria-live="polite"></div>
-</section>
-
-<div class="dashboard-links">
-    <a id="all-supplies-link" href="/shopping?view=all" class="button">すべての必要な防災用品を見る</a>
-    <a href="/shopping" class="button button-outline">購入リストを見る</a>
-</div>
-
 <section class="dashboard-section" aria-labelledby="readiness-heading">
     <div class="section-heading">
         <h2 id="readiness-heading">わが家の防災準備状況</h2>
@@ -85,7 +51,36 @@
             </div>
         </div>
     </div>
+    <p class="muted" id="dashboard-readiness-note" aria-live="polite"></p>
 </section>
+
+<p class="error" id="page-error" role="alert"></p>
+
+<section class="dashboard-section" aria-labelledby="essentials-heading">
+    <div class="section-heading">
+        <h2 id="essentials-heading">最優先で準備したい用品</h2>
+        <div class="dashboard-filters" role="group" aria-label="用品の表示対象">
+            <button type="button" data-dashboard-storage="all" aria-pressed="true">すべて</button>
+            <button type="button" data-dashboard-storage="home" aria-pressed="false">在宅備蓄</button>
+            <button type="button" data-dashboard-storage="go" aria-pressed="false">非常持ち出し</button>
+        </div>
+    </div>
+    <div id="priority-items" class="priority-grid" aria-live="polite">
+        <p class="muted">用品を計算中です…</p>
+    </div>
+</section>
+
+<section class="dashboard-section" aria-labelledby="priority-heading">
+    <div class="section-heading">
+        <h2 id="priority-heading">その他の優先して準備したい用品</h2>
+    </div>
+    <div id="other-priority-items" class="priority-grid priority-grid-compact" aria-live="polite"></div>
+</section>
+
+<div class="dashboard-links">
+    <a id="all-supplies-link" href="/shopping?view=all" class="button">すべての必要な防災用品を見る</a>
+    <a href="/shopping" class="button button-outline">購入リストを見る</a>
+</div>
 
 <section class="dashboard-section" aria-labelledby="category-heading">
     <div class="section-heading">
