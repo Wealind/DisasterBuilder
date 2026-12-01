@@ -19,3 +19,7 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Local Amazon catalog, selection and verification history
+/data/amazon/*.json
+/data/amazon/archive/

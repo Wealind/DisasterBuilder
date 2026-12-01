@@ -2,6 +2,7 @@ import math
 
 from app.database import SessionLocal
 from app.models import Category, Item, Product
+from app.products.product_selector import product_specifications
 
 
 PRIORITY_ORDER = {
@@ -63,6 +64,7 @@ def calculate_supplies(
     owned_go: dict | None = None,
     sort_by: str = "category",
     selected_products: dict | None = None,
+    registered_backpacks: int | None = None,
 ):
 
     people = adults + children
@@ -232,6 +234,8 @@ def calculate_supplies(
                 0,
                 float(owned_go.get(str(item.id), 0))
             )
+            if item.name == "防災リュック" and registered_backpacks is not None:
+                go_owned = registered_backpacks
 
             # ====================================
             # 表示対象
@@ -288,6 +292,7 @@ def calculate_supplies(
             )
 
             product_options = []
+            has_real_products = any(product.asin is not None for product in candidates)
 
             for product in candidates:
 
@@ -322,6 +327,8 @@ def calculate_supplies(
 
                     "asin": product.asin,
                     "brand": product.brand,
+                    "specifications": product_specifications(item.name, product.name, product.quantity_per_package)
+                    if product.asin is not None else [],
 
                     "image_url": product.image_url,
                     "url": product.product_url,
@@ -347,26 +354,8 @@ def calculate_supplies(
                     "volume_l": product.volume_l,
 
                     "is_sample": product.asin is None,
+                    "selectable": not has_real_products or product.asin is not None,
                 })
-
-            # ====================================
-            # 購入総額が安い順に並び替え
-            # ====================================
-
-            product_options.sort(
-                key=lambda product: (
-
-                    product["subtotal"] is None,
-
-                    product["subtotal"]
-                    if product["subtotal"] is not None
-                    else float("inf"),
-
-                    product["surplus_quantity"],
-
-                    product["id"],
-                )
-            )
 
             # ====================================
             # 選択商品の取得
@@ -384,12 +373,6 @@ def calculate_supplies(
                 ),
                 None,
             )
-
-            # 未選択の場合は購入総額が最も安い商品
-
-            if product_data is None and product_options:
-
-                product_data = product_options[0]
 
             # ====================================
             # 合計金額
@@ -411,9 +394,6 @@ def calculate_supplies(
 
                         has_sample_products = True
 
-                else:
-
-                    has_unpriced_items = True
 
             # ====================================
             # 結果

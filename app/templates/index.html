@@ -1228,15 +1228,15 @@ function createProductCell(item) {
     );
 
 
-    // 自動選択
+    // 商品未選択
 
-    const autoOption = document.createElement("option");
+    const emptyOption = document.createElement("option");
 
-    autoOption.value = "auto";
+    emptyOption.value = "";
 
-    autoOption.textContent = "自動選択（購入総額が最安）";
+    emptyOption.textContent = "商品未選択";
 
-    select.appendChild(autoOption);
+    select.appendChild(emptyOption);
 
 
     // 商品候補
@@ -1269,14 +1269,14 @@ function createProductCell(item) {
 
     select.value = validSelection
         ? String(selectedId)
-        : "auto";
+        : "";
 
 
     // 商品変更
 
     select.addEventListener("change", () => {
 
-        if (select.value === "auto") {
+        if (select.value === "") {
 
             delete selectedProducts[String(item.id)];
 

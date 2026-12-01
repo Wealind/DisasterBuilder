@@ -1,208 +1,98 @@
 {% extends "layout.html" %}
 
 {% block title %}
-ダッシュボード | Disaster Builder
+わが家に必要な防災用品 | Disaster Builder
 {% endblock %}
 
 {% block content %}
 
-<div class="page-heading">
-    <h1>わが家の防災状況</h1>
-    <p>少しずつ、安心できる備えを整えていきましょう。</p>
-</div>
+<header class="page-heading">
+    <h1>わが家に必要な防災用品</h1>
+</header>
 
 <div class="card household-bar">
-
     <div class="household-info">
         <span class="chip" id="family-info">-</span>
         <span class="chip" id="home-days-info">-</span>
         <span class="chip" id="go-days-info">-</span>
     </div>
-
-    <a href="/settings" class="button button-outline">
-        条件を変更
-    </a>
-
+    <a href="/settings" class="button button-outline">条件を変更</a>
 </div>
 
-<div class="card readiness-card">
-
-    <div class="readiness-main">
-
-        <div class="readiness-ring" id="readiness-ring">
-
-            <div class="readiness-inner">
-                <div class="readiness-label">防災準備率</div>
-                <div id="overall-rate" class="readiness-value">-</div>
-            </div>
-
-        </div>
-
-        <div class="readiness-description">
-
-            <h2 id="readiness-message">防災状況を確認中</h2>
-
-            <p id="overall-detail" class="muted">
-                計算中...
-            </p>
-
-            <a href="/builder" class="button">
-                防災用品を確認する
-            </a>
-
-        </div>
-
-    </div>
-
-    <div class="readiness-breakdown">
-
-        <div class="readiness-subcard">
-
-            <div class="metric-label">自宅備蓄</div>
-
-            <div class="metric-value text-success"
-                 id="home-rate">-</div>
-
-            <div class="progress">
-                <div class="progress-fill"
-                     id="home-progress"></div>
-            </div>
-
-            <div class="metric-description"
-                 id="home-detail"></div>
-
-        </div>
-
-        <div class="readiness-subcard">
-
-            <div class="metric-label">非常持ち出し</div>
-
-            <div class="metric-value text-success"
-                 id="go-rate">-</div>
-
-            <div class="progress">
-                <div class="progress-fill"
-                     id="go-progress"></div>
-            </div>
-
-            <div class="metric-description"
-                 id="go-detail"></div>
-
-        </div>
-
-    </div>
-
+<div class="dashboard-summary" aria-label="用品の概要" aria-live="polite">
+    <div class="metric-card"><span>必要用品</span><strong id="required-count">-</strong></div>
+    <div class="metric-card"><span>準備完了</span><strong id="completed-count" class="text-success">-</strong></div>
+    <div class="metric-card"><span>不足用品</span><strong id="shortage-count" class="text-shortage">-</strong></div>
 </div>
 
-<section class="dashboard-section">
+<p class="error" id="page-error" role="alert"></p>
 
+<section class="dashboard-section" aria-labelledby="essentials-heading">
     <div class="section-heading">
-
-        <div>
-            <h2>優先して準備したい用品</h2>
-            <p class="muted">
-                生活に欠かせない基本の防災用品です。
-            </p>
+        <h2 id="essentials-heading">最優先で準備したい用品</h2>
+        <div class="dashboard-filters" role="group" aria-label="用品の表示対象">
+            <button type="button" data-dashboard-storage="all" aria-pressed="true">すべて</button>
+            <button type="button" data-dashboard-storage="home" aria-pressed="false">在宅備蓄</button>
+            <button type="button" data-dashboard-storage="go" aria-pressed="false">非常持ち出し</button>
         </div>
-
-        <a href="/builder?missing=1">
-            不足用品を見る
-        </a>
-
     </div>
-
-    <div id="priority-items" class="priority-grid">
-        <p class="muted">計算中...</p>
+    <div id="priority-items" class="priority-grid" aria-live="polite">
+        <p class="muted">用品を計算中です…</p>
     </div>
-
 </section>
 
-<section class="dashboard-section">
-
+<section class="dashboard-section" aria-labelledby="priority-heading">
     <div class="section-heading">
-        <h2>カテゴリ別準備状況</h2>
-        <a href="/builder">すべて見る</a>
+        <h2 id="priority-heading">その他の優先して準備したい用品</h2>
     </div>
-
-    <div id="category-progress" class="category-grid">
-        <p class="muted">計算中...</p>
-    </div>
-
+    <div id="other-priority-items" class="priority-grid priority-grid-compact" aria-live="polite"></div>
 </section>
 
-<section class="dashboard-section">
+<div class="dashboard-links">
+    <a id="all-supplies-link" href="/builder" class="button">すべての必要な防災用品を見る</a>
+    <a href="/shopping" class="button button-outline">購入リストを見る</a>
+</div>
 
+<section class="dashboard-section" aria-labelledby="readiness-heading">
     <div class="section-heading">
-        <h2>確認・メンテナンス</h2>
+        <h2 id="readiness-heading">わが家の防災準備状況</h2>
     </div>
-
-    <div class="card maintenance-card">
-
-        <div class="action-row">
-
-            <div class="action-icon" data-icon="box"></div>
-
-            <div class="action-content">
-                <div class="action-title">
-                    不足している防災用品
-                </div>
-                <div class="action-description">
-                    必要数量に達していない用品
+    <div class="card readiness-card">
+        <div class="readiness-main">
+            <div class="readiness-ring" id="readiness-ring">
+                <div class="readiness-inner">
+                    <div class="readiness-label">全体</div>
+                    <div id="overall-rate" class="readiness-value">-</div>
                 </div>
             </div>
-
-            <div id="shortage-count"
-                 class="action-value text-shortage">-</div>
-
-            <a href="/builder?missing=1"
-               class="button button-outline">
-                確認
-            </a>
-
-        </div>
-
-        <div class="action-row">
-
-            <div class="action-icon" data-icon="calendar"></div>
-
-            <div class="action-content">
-                <div class="action-title">
-                    賞味・使用期限の確認
-                </div>
-                <div class="action-description">
-                    期限管理機能は準備中です
-                </div>
+            <div>
+                <p id="overall-detail" class="muted">計算中です…</p>
+                <a href="/expiry">期限・点検を確認する</a>
             </div>
-
-            <a href="/expiry" class="button button-outline">
-                確認
-            </a>
-
         </div>
-
-        <div class="action-row">
-
-            <div class="action-icon" data-icon="check"></div>
-
-            <div class="action-content">
-                <div class="action-title">
-                    防災用品の点検
-                </div>
-                <div class="action-description">
-                    充電・動作確認・定期点検
-                </div>
+        <div class="readiness-breakdown">
+            <div class="readiness-subcard">
+                <div class="metric-label">在宅備蓄</div>
+                <div class="metric-value text-success" id="home-rate">-</div>
+                <div class="progress"><div class="progress-fill" id="home-progress"></div></div>
+                <div class="metric-description" id="home-detail"></div>
             </div>
-
-            <a href="/expiry" class="button button-outline">
-                確認
-            </a>
-
+            <div class="readiness-subcard">
+                <div class="metric-label">非常持ち出し</div>
+                <div class="metric-value text-success" id="go-rate">-</div>
+                <div class="progress"><div class="progress-fill" id="go-progress"></div></div>
+                <div class="metric-description" id="go-detail"></div>
+            </div>
         </div>
-
     </div>
-
 </section>
 
-<p class="error" id="page-error"></p>
+<section class="dashboard-section" aria-labelledby="category-heading">
+    <div class="section-heading">
+        <h2 id="category-heading">カテゴリ別準備状況</h2>
+        <a href="/builder">カテゴリから用品を見る</a>
+    </div>
+    <div id="category-progress" class="category-grid"></div>
+</section>
 
 {% endblock %}

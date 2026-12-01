@@ -69,6 +69,8 @@ app.mount(
 
 class CalculateRequest(BaseModel):
 
+    registered_backpacks: int | None = Field(default=None, ge=0)
+
     # 家族構成
 
     adults: int = Field(
