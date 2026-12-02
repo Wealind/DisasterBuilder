@@ -2640,15 +2640,6 @@ body {
     border-top: 1px solid var(--border);
 }
 
-.product-plan-footer {
-    display: flex;
-    justify-content: flex-end;
-    gap: 12px;
-    padding: 16px 24px;
-    background: white;
-    border-top: 1px solid var(--border);
-}
-
 
 /* ========================================
    購入リスト
@@ -2686,6 +2677,48 @@ body {
     margin-bottom: 12px;
 }
 
+.shopping-plan-metrics {
+    margin: 8px 0;
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.shopping-product-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: start;
+}
+
+.shopping-product-controls {
+    grid-column: 2 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.shopping-product-controls input {
+    width: 6rem;
+}
+
+.shopping-product-controls .product-plan-tools {
+    margin: 0;
+}
+
+@media (max-width: 600px) {
+    .shopping-product-controls { grid-column: 1 / -1; }
+}
+
+.arrival-dialog form > label {
+    display: grid;
+    gap: 4px;
+}
+
+.item-detail-overview .purchase-inventory-scopes {
+    grid-column: 1 / -1;
+    margin: 0;
+}
+
 .shopping-plan-heading h3 {
     margin: 0;
     font-size: 18px;
@@ -2712,8 +2745,7 @@ body {
 
     .product-plan-header,
     .product-plan-body,
-    .product-plan-summary,
-    .product-plan-footer {
+    .product-plan-summary {
         padding-left: 14px;
         padding-right: 14px;
     }

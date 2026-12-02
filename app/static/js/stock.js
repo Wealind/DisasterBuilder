@@ -930,14 +930,12 @@ function stockUpdateExpiryField() {
 function stockOpenDialog(
     mode,
     itemId = null,
-    lotId = null,
-    arrival = null
+    lotId = null
 ) {
 
     const form = byId("stock-form");
     if (mode === "add" && itemId !== null) {
-        const ids = new Set([String(itemId), ...Object.keys(arrival?.product.food_components || {})]);
-        stockMigrate(stockCatalog.filter(item => ids.has(String(item.id))));
+        stockMigrate(stockCatalog.filter(item => String(item.id) === String(itemId)));
     }
 
     form.reset();
@@ -947,8 +945,7 @@ function stockOpenDialog(
     stockEditState = {
         mode,
         itemId,
-        lotId,
-        arrival
+        lotId
     };
 
     const lot = stockData.lots.find(
@@ -1005,7 +1002,7 @@ function stockOpenDialog(
 
     const quantity = byId("stock-quantity");
 
-    quantity.readOnly = deleting || Boolean(arrival);
+    quantity.readOnly = deleting;
     quantity.value = deleting ? lot.quantity : consuming
 
         ? Math.min(1, Number(lot.quantity))
@@ -1022,8 +1019,7 @@ function stockOpenDialog(
     }
 
     byId("stock-name").value =
-        arrival?.product.name || lot?.name || "";
-    if (arrival) quantity.value = arrival.packages * arrival.product.quantity_per_package;
+        lot?.name || "";
 
     byId("stock-purchased").value =
         lot?.purchased || "";
@@ -1069,7 +1065,6 @@ function stockOpenDialog(
     );
 
     stockUpdateUnit();
-    byId("stock-food-bundle-field").hidden ||= Boolean(arrival);
 
     stockUpdateExpiryField();
 
@@ -1244,11 +1239,7 @@ async function stockSubmit(event) {
             } else {
 
                 const bundle = stockFoodBundles(item).find(product => String(product.id) === byId("stock-food-bundle").value);
-                if (state.arrival) {
-                    const received = receivedProductLots(after, state.arrival);
-                    after = received.find(lot => lot.itemId === itemId);
-                    additionalLots = received.filter(lot => lot.itemId !== itemId);
-                } else if (bundle) {
+                if (bundle) {
                     if (!Number.isInteger(quantity)) throw new Error("セット数は整数で入力してください。");
                     const groupId = after.id;
                     const lots = Object.entries(bundle.food_components).map(([componentId, component]) => ({
@@ -1303,7 +1294,7 @@ async function stockSubmit(event) {
         }
         next.managedIds = [...new Set([...next.managedIds, itemId, ...additionalLots.map(lot => lot.itemId)])];
 
-        saveReceivedInventory(state.arrival, () => stockSave(next), [after, ...additionalLots]);
+        stockSave(next);
         byId("stock-dialog").close();
         await refreshItemDetailsPage();
 

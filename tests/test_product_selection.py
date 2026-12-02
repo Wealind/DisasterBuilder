@@ -88,13 +88,66 @@ class SelectionTests(unittest.TestCase):
     def test_search_scope_covers_purchasable_master_items(self):
         from app.products.product_quantity import UNITS
         from app.seed import ITEMS
+        from app.stock_master import MASTER
 
         personal_preparation = {"常備薬・処方薬", "緊急連絡先メモ", "現金・小銭"}
         expected = {row[0]: row[2] for row in ITEMS if row[0] not in personal_preparation}
+        # 本人の既存品・個別手配を前提とする用品と、洗浄用品単体では
+        # 充足できない入れ歯の一式を汎用の商品候補にしない。
+        excluded = {
+            "常備薬・処方薬", "緊急連絡先メモ", "現金", "お薬手帳",
+            "予備の眼鏡・コンタクトレンズ", "身分証明書等のコピー",
+            "履き物", "ペット用常備薬", "入れ歯・洗浄用品",
+        }
+        expected.update({row.name: row.unit.split(" / ")[0] for row in MASTER if row.legacy_id is None and row.name not in excluded})
         self.assertEqual({name: unit for name, unit in UNITS.items() if name != "非常食"}, expected)
         self.assertEqual(set(cli.VARIATIONS) - {"非常食"}, set(expected))
         variation_ids = [v.id for values in cli.VARIATIONS.values() for v in values]
         self.assertEqual(len(variation_ids), len(set(variation_ids)))
+
+    def test_new_stock_quantities_preserve_package_counts_and_compatibility(self):
+        from app.products.product_quantity import parse_quantity
+
+        examples = [
+            ("口腔ケア用品", "歯みがきティッシュ10枚入 12個セット", 120),
+            ("身体拭きシート", "からだふきシート 大判 30枚入×3個セット（計90枚）", 90),
+            ("身体拭きシート", "個包装 からだふき 超大判 25本入り 1枚で全身を拭ける", 25),
+            ("使い捨て手袋", "ニトリル手袋 100枚入り Mサイズ", 50),
+            ("使い捨て手袋", "ニトリル手袋 101枚入り Mサイズ", None),
+            ("使い捨て手袋", "ニトリル手袋 100/300/500/1000枚入", None),
+            ("補聴器用電池", "補聴器用空気電池 PR41 6粒×3パック", 18),
+            ("補聴器用電池", "補聴器用空気電池 PR41 6粒入り 5シートセット", 30),
+            ("補聴器用電池", "補聴器用空気電池 PR41 PR48 6粒", None),
+            ("給水袋・ポリタンク", "防災リュック 32点セット 給水袋 保存水 軍手", None),
+            ("給水袋・ポリタンク", "ウォータータンク用コック 5L 10L 20Lタンク用", None),
+            ("耐熱調理用ポリ袋", "調理用ポリ袋 50枚入り レンジのみ 湯せん不可", None),
+            ("割り箸・使い捨てスプーン", "個包装 割り箸 100膳入り", 100),
+            ("割り箸・使い捨てスプーン", "個包装 割り箸 100本入り", None),
+            ("割り箸・使い捨てスプーン", "使い捨てスプーン 100本入り", 100),
+            ("離乳食", "常温 離乳食 9ヶ月から 10食入り", 10),
+            ("離乳食", "冷凍 離乳食 9ヶ月から 10食入り", None),
+            ("離乳食", "常温 離乳食 7-10ヶ月頃 12食セット", None),
+            ("離乳食", "離乳食 9ヶ月頃から 1食分の野菜 7種×2袋", None),
+            ("吸水パッド", "尿とりパッドなしでも長時間安心パンツ Sサイズ 16枚", None),
+            ("救急セット", "救急セット 20点 救急基本セット F-2485", 1),
+            ("救急セット", "救急セット 124点 ファーストエイドキット 2セット入り", 2),
+        ]
+        for item, title, quantity in examples:
+            with self.subTest(item=item, title=title):
+                self.assertEqual(parse_quantity(item, title).quantity, quantity)
+
+    def test_documented_care_meals_require_matching_evidence_and_grade(self):
+        row = water(
+            item="介護食", name="常温 介護食 舌でつぶせる 白がゆとおかず12個セット",
+            unit="食", quantity=6,
+            meal_verification={
+                "kind": "retail-portions", "quantity": 6, "source_url": "https://example.test/spec",
+                "evidence": "白がゆ6個とおかず6個の組み合わせ",
+            },
+        )
+        self.assertEqual(len(select_products([row], ["介護食"])["selected"]), 1)
+        self.assertEqual(select_products([{**row, "quantity": 12}], ["介護食"])["selected"], [])
+        self.assertEqual(select_products([{**row, "name": row["name"] + " 冷凍"}], ["介護食"])["selected"], [])
 
     def test_food_portions_require_a_confirmable_sales_unit(self):
         from app.products.product_quantity import parse_quantity
@@ -364,6 +417,50 @@ class RegistrationTests(unittest.TestCase):
         self.assertFalse(item["product"]["selectable"])
         self.assertIn("B000000001", {product["asin"] for product in item["product_options"]})
 
+    def test_refresh_updates_only_known_product_metadata_and_keeps_retired_references(self):
+        from datetime import datetime, timezone
+        from app import calculator
+        from app.products.product_refresh import apply_package, validate_package
+
+        records = register_products(self.sessions, [water(), water(asin="B000000002")], "test-22")["registered"]
+        first, second = [record["id"] for record in records]
+        observed_at = datetime.now(timezone.utc).isoformat()
+        with self.sessions() as session:
+            rows = []
+            for product_id, outcome in [(first, {"status": "discontinued"}), (second, {
+                "status": "available", "price": 1800, "image_url": None,
+            })]:
+                product = session.get(Product, product_id)
+                rows.append({"asin": product.asin, "observed_at": observed_at, "observation": outcome,
+                             "before": {field: getattr(product, field)
+                                        for field in ("id", "item_id", "price", "image_url", "is_active")}})
+        bundle = {"version": 1, "created_at": observed_at, "rows": rows}
+        bundle["checksum"] = cli._digest(bundle)
+        self.assertEqual(apply_package(self.sessions, validate_package(bundle, cli._digest), check_only=True), 2)
+        with self.sessions.begin() as session:
+            session.get(Product, second).price = 2500
+        with self.assertRaises(ValueError):
+            apply_package(self.sessions, rows)
+        with self.sessions.begin() as session:
+            self.assertTrue(session.get(Product, first).is_active)
+            session.get(Product, second).price = 2400
+        self.assertEqual(apply_package(self.sessions, rows), 2)
+        self.assertEqual(apply_package(self.sessions, rows), 0)
+        with self.sessions() as session:
+            second_product = session.get(Product, second)
+            self.assertEqual(second_product.quantity_per_package, 12)
+            self.assertEqual(second_product.price, 1800)
+            self.assertEqual(second_product.image_url, rows[1]["before"]["image_url"])
+        with patch.object(calculator, "SessionLocal", self.sessions):
+            result = calculator.calculate_supplies(adults=1, children=0, days=1, selected_products={"1": first})
+        retired = next(item for item in result["items"] if item["id"] == 1)["product"]
+        self.assertEqual(retired["id"], first)
+        self.assertFalse(retired["selectable"])
+        self.assertIsNone(retired["url"])
+        rows[1]["observation"]["price"] = 1
+        with self.assertRaises(ValueError):
+            validate_package(bundle, cli._digest)
+
     def test_calculator_starts_unselected_and_exposes_real_candidates(self):
         from app import calculator
 
@@ -379,7 +476,7 @@ class RegistrationTests(unittest.TestCase):
             {70, 71},
         )
         self.assertIsNone(items[2]["product"])
-        self.assertEqual([option["id"] for option in items[2]["product_options"] if option["selectable"]], [72])
+        self.assertEqual([option["id"] for option in items[2]["product_options"] if option["selectable"]], [])
 
     def test_samples_require_migration_and_active_real_product(self):
         with self.sessions.begin() as session:

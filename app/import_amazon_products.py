@@ -28,6 +28,7 @@ PRODUCT_FIELDS = {
     "item", "keyword", "asin", "name", "price", "quantity", "unit", "image_url", "product_url",
     "brand", "status", "reason", "sources", "observed_at", "price_observed_at", "latest_price_status",
     "availability", "meal_verification", "food_components",
+    "refresh_observed_at", "last_refresh_status",
 }
 
 
@@ -91,7 +92,7 @@ def _merge_product(products, row):
         for key in ("meal_verification", "quantity", "status", "reason", "unit"):
             result[key] = previous[key]
     if previous.get("food_components") and same_item and row.get("name") == previous.get("name") and not result.get("food_components"):
-        result["food_components"] = previous["food_components"]
+        result.update({key: previous.get(key) for key in ("food_components", "quantity", "status", "reason", "unit")})
     result["sources"] = sources
     for key in ("image_url", "product_url", "brand"):
         result[key] = (row.get(key) or previous.get(key)) if newer else (previous.get(key) or row.get(key))
@@ -109,10 +110,15 @@ def _merge_product(products, row):
     result["latest_price_status"] = latest["latest_price_status"]
     confirmed = next(
         (entry["availability"] for entry in (latest, previous if newer else row)
-         if entry.get("availability") in {"available", "discontinued"}),
+         if entry.get("availability") in {"available", "unavailable", "discontinued"}),
         "unknown",
     )
     result["availability"] = confirmed
+    latest_refresh = max((entry for entry in (previous, row) if entry.get("refresh_observed_at")),
+                         key=lambda entry: entry["refresh_observed_at"], default=None)
+    if latest_refresh:
+        result.update(refresh_observed_at=latest_refresh["refresh_observed_at"],
+                      last_refresh_status=latest_refresh.get("last_refresh_status"))
     products[asin] = result
 
 
@@ -330,9 +336,32 @@ def main() -> int:
     parser.add_argument("--plan", action="store_true", help="外部アクセスなしで不足バリエーションと検索計画を出力します")
     parser.add_argument("--missing-only", action="store_true", help="不足バリエーションのみ追加収集します")
     parser.add_argument("--apply", action="store_true", help="選定商品をDBに登録します")
+    parser.add_argument("--refresh", type=Path, metavar="FILE", help="国内PCで登録済み商品の更新ファイルを作成します")
+    parser.add_argument("--refresh-check", type=Path, metavar="FILE", help="更新ファイルとDBの前提を照合します")
+    parser.add_argument("--refresh-apply", type=Path, metavar="FILE", help="Amazonに接続せず更新ファイルをDBに反映します")
+    parser.add_argument("--refresh-publish", type=Path, metavar="FILE", help="検証済みファイルをSSHで転送し本番側で検証・反映します")
+    parser.add_argument("--refresh-log", type=Path, help="商品更新のJSON Linesログ")
     args = parser.parse_args()
-    if sum((args.select, args.plan, args.missing_only, args.apply)) > 1:
-        parser.error("--select、--plan、--missing-only、--apply はそれぞれ単独で指定してください")
+    refresh_modes = {"collect": args.refresh, "check": args.refresh_check,
+                     "apply": args.refresh_apply, "publish": args.refresh_publish}
+    if sum(map(bool, (args.select, args.plan, args.missing_only, args.apply, *refresh_modes.values()))) > 1:
+        parser.error("収集・選定・登録・商品更新の操作は同時に指定できません")
+    for mode, path in refresh_modes.items():
+        if path is None:
+            continue
+        if args.item or args.variation or args.input or args.output:
+            parser.error("商品更新には通常収集の絞り込みや入出力指定を併用できません")
+        if path.resolve() in {PRODUCTS_PATH.resolve(), SELECTION_PATH.resolve()} or path.resolve().parent == ROOT:
+            parser.error("更新ファイルは正本・選定結果・プロジェクト直下と別のパスを指定してください")
+        log_path = args.refresh_log or DATA_DIR / "archive" / "product-refresh.log"
+        if log_path.resolve() in {PRODUCTS_PATH.resolve(), SELECTION_PATH.resolve()}:
+            parser.error("ログは商品データと別のパスを指定してください")
+        load_dotenv(ROOT / ".env")
+        from app.products.product_refresh import run_refresh
+        return run_refresh(mode, path, log_path=log_path, digest=_digest, read_json=read_json,
+                           save_json=save_json, interval=SEARCH_INTERVAL)
+    if args.refresh_log:
+        parser.error("--refresh-log は商品更新の操作と併用してください")
     if args.plan and args.output:
         parser.error("--plan はファイルに書き込みません。--output は指定できません")
     if args.apply and (args.variation or args.input):

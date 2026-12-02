@@ -674,8 +674,7 @@ function bpLotUpdateEstimate() {
 function bpOpenLotDialog(
     mode,
     itemId,
-    lotId = null,
-    arrival = null
+    lotId = null
 ) {
     const bag = bpGetSelectedBag();
     const item = bpLotGetItem(itemId) || bpCatalog.find(row => row.id === itemId);
@@ -691,7 +690,7 @@ function bpOpenLotDialog(
     if (mode !== "add" && !lot) {
         return;
     }
-    bpLotEditState = { mode, bagId: bag.id, itemId: String(item.id), lotId, arrival };
+    bpLotEditState = { mode, bagId: bag.id, itemId: String(item.id), lotId };
     const isConsume = mode === "consume";
     bpById("bp-lot-form").reset();
     bpLotShowError("");
@@ -718,12 +717,12 @@ function bpOpenLotDialog(
     const purchaseSlot = bpById("bp-lot-purchase");
     purchaseSlot.hidden = !purchase;
     purchaseSlot.replaceChildren(...(purchase ? [purchase] : []));
-    bpRenderImage( bpById("bp-lot-form-image"), arrival?.product.image_url || lot?.imageUrl || "", bpGetCommonImage(item.name), item.name );
+    bpRenderImage( bpById("bp-lot-form-image"), lot?.imageUrl || "", bpGetCommonImage(item.name), item.name );
     bpById( "bp-lot-detail-fields" ).hidden = isConsume;
     bpById( "bp-lot-registration-fields" ).hidden = isConsume;
     bpById( "bp-lot-reason-field" ).hidden = !isConsume;
     bpById( "bp-lot-name" ).required = !isConsume;
-    bpById("bp-lot-name").value = arrival?.product.name || lot?.name || item.name;
+    bpById("bp-lot-name").value = lot?.name || item.name;
     bpSetText(
         "bp-lot-quantity-label",
         `${isConsume ? "処理数量" : "収納数量"}` +
@@ -731,8 +730,8 @@ function bpOpenLotDialog(
     );
     const quantityInput = bpById( "bp-lot-quantity" );
     quantityInput.removeAttribute("max");
-    quantityInput.readOnly = Boolean(arrival);
-    quantityInput.value = arrival ? arrival.packages * arrival.product.quantity_per_package : lot?.quantity ?? 1;
+    quantityInput.readOnly = false;
+    quantityInput.value = lot?.quantity ?? 1;
     if (isConsume) {
         quantityInput.max = lot.quantity;
     }
@@ -751,7 +750,7 @@ function bpOpenLotDialog(
     const unitVolume = lot ? bpLotGetMeasure(lot, item, "volume") : bpGetUnitMeasure(item, "volume");
     bpById("bp-lot-weight").value = unitWeight === null ? "" : bpLotRound(unitWeight);
     bpById("bp-lot-volume").value = unitVolume === null ? "" : bpLotRound(unitVolume);
-    bpById("bp-lot-image-url").value = arrival?.product.image_url || lot?.imageUrl || "";
+    bpById("bp-lot-image-url").value = lot?.imageUrl || "";
     bpSetText( "bp-lot-submit", mode === "add" ? "登録する" : mode === "edit" ? "保存する" : "確定する" );
     bpLotUpdateExpiryField();
     bpLotUpdateEstimate();
@@ -788,7 +787,6 @@ function bpSubmitLot(event) {
     const existing = index >= 0 ? bag.lots[index] : null;
     const now = new Date().toISOString();
     let consumption = null;
-    let receivedLots = [];
     // 消費・廃棄
     if (state.mode === "consume") {
         if (
@@ -879,16 +877,13 @@ function bpSubmitLot(event) {
         if (state.mode === "edit") {
             bag.lots[index] = lot;
         } else {
-            receivedLots = state.arrival ? receivedProductLots(lot, state.arrival) : [lot];
-            bag.lots.push(...receivedLots);
+            bag.lots.push(lot);
         }
-        for (const saved of receivedLots.length ? receivedLots : [lot]) {
-            bpRecordHistory(bag, state.mode, saved, saved.quantity, now);
-        }
+        bpRecordHistory(bag, state.mode, lot, lot.quantity, now);
     }
     bag.updatedAt = now;
     try {
-        saveReceivedInventory(state.arrival, () => bpSaveBags(nextBags, consumption), receivedLots);
+        bpSaveBags(nextBags, consumption);
     } catch (error) {
         bpLotShowError(
             `保存に失敗しました：${error.message}`

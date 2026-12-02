@@ -189,6 +189,12 @@ def _toilet(title, quantity):
 CLASSIFIERS = {"飲料水": _water, "非常食": _food, "携帯トイレ": _toilet}
 
 
+_MAKERS_WITH_PRODUCT_SPECS = {
+    "抱っこひも": r"ergobaby|エルゴベビー|ベビービョルン|babybj[oö]rn|アップリカ|aprica|napnap|ナップナップ|コンビ|nuna|ヌナ",
+    "ポータブル電源": r"anker|ecoflow|エコフロー|jackery|ジャクリ|bluetti|dabbsson|ダブソン|jvc|ugreen",
+}
+
+
 def title_features(item, title, row):
     features = {"title": title}
     if item in FOOD_TYPES:
@@ -207,6 +213,9 @@ def title_features(item, title, row):
         if evidence:
             features[label] = "・".join(evidence[:4])
     brand = row.get("brand")
+    if not brand and item in _MAKERS_WITH_PRODUCT_SPECS:
+        manufacturer = re.search(_MAKERS_WITH_PRODUCT_SPECS[item], title)
+        brand = manufacturer[0] if manufacturer else None
     if item == "モバイルバッテリー" and not brand:
         manufacturer = re.search(
             r"(?:^|[\s】\[])(anker|エレコム|belkin|サンワ(?:ダイレクト)?|cheero|cio|ugreen|buffalo|バッファロー|aukey|xiaomi|エアージェイ|オウルテック)(?=\s|$)",
@@ -258,6 +267,22 @@ def _series(item, row):
             return f"ドライバッグ {capacity[0]}"
     if item == "非常食" and "もっちりつや炊きおにぎり" in title:
         return "もっちりつや炊きおにぎり"
+    if item == "介護食" and "とろとろ煮込み" in title:
+        return "ハウス食品 やさしくラクケア とろとろ煮込み"
+    if item == "ティッシュペーパー":
+        for series in ("贅沢保湿", "フラワーボックス"):
+            if series in title:
+                return series
+    if item == "紙コップ" and "ホールマークカフェ" in title:
+        return "サンナップ ホールマークカフェ"
+    if item == "体温計" and re.search(r"dretec|ドリテック", title) and (
+        "to-206" in title or re.search(r"15秒.*(?:先が曲がる|やわらかタッチ)", title)
+    ):
+        return "ドリテック TO-206"
+    if item == "抱っこひも" and re.search(r"cuby\s*ベビースリング", title):
+        return "cuby メッシュベビースリング"
+    if item == "マルチツール" and "ニードルノーズプライヤー" in title and re.search(r"9[-\s]*(?:イン|in)[-\s]*1", title):
+        return "9機能のニードルノーズミニツール"
     # 容量・入り数だけが違う同一商品名をまとめる。保存期間と味は残す。
     title = re.sub(r"\d+(?:\.\d+)?\s*(?:食(?:分)?|回(?:分)?|人用|日分|個|袋|箱|本|缶|枚|ml|g)(?:入り|入)?", "", title)
     if item in EXPANSION_PRODUCTS:
@@ -271,6 +296,22 @@ def _traits(row):
         (key, value) for key, value in row["features"].items()
         if key not in {"食数", "本数", "合計L", "使用回数"}
     }
+
+
+def _matches_recorded_quantity(item, title, row):
+    parsed = parse_quantity(item, title)
+    if parsed.quantity == row["quantity"]:
+        return True
+    verification = row.get("meal_verification")
+    return (
+        item in {"離乳食", "介護食"}
+        and parsed.reason == "販売単位あたりの数量を確定できません"
+        and isinstance(verification, dict)
+        and verification.get("kind") == "retail-portions"
+        and verification.get("quantity") == row["quantity"]
+        and bool(_url(verification.get("source_url")))
+        and bool(verification.get("evidence"))
+    )
 
 
 def select_products(rows, items, *, scope=None, retain_asins=()):
@@ -306,7 +347,7 @@ def select_products(rows, items, *, scope=None, retain_asins=()):
             if not reason and asin_counts[row["asin"]] > 1:
                 reason = "入力に同一ASINが複数あり確認が必要"
             if not reason:
-                if item in EXPANSION_PRODUCTS and row["asin"] not in retain_asins and parse_quantity(item, title).quantity != row["quantity"]:
+                if item in EXPANSION_PRODUCTS and row["asin"] not in retain_asins and not _matches_recorded_quantity(item, title, row):
                     result = "現行の数量解析と記録が一致しないため要確認"
                 elif item == "非常食":
                     result = _food(title, row["quantity"], row.get("meal_verification"))
@@ -376,6 +417,8 @@ def select_products(rows, items, *, scope=None, retain_asins=()):
                     if item == "飲料水":
                         return base
                     traceable = item == "モバイルバッテリー" and "メーカー表記" in row["features"]
+                    if item in _MAKERS_WITH_PRODUCT_SPECS:
+                        traceable = bool(re.search(_MAKERS_WITH_PRODUCT_SPECS[item], normalize_title(row["name"])))
                     return (traceable, *base[:-1], len(_traits(row) - known_traits), base[-1])
 
                 # 同点時は価格や入力順に依存せず、ASIN順で確定する。

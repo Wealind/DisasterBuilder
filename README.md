@@ -56,3 +56,33 @@ python -m app.import_amazon_products --select --input data/amazon/archive/amazon
 ```
 
 取得日時の記録がない旧データは `null` を保持します。価格の取得に失敗した場合は最後に取得した有効な価格とその日時を保持し、最新の価格取得状況を別に記録します。販売終了は明示情報がある場合に区別します。運用 JSON とアーカイブは Git 管理対象外です。収集・選定・登録は同時実行せず、順に実行してください。
+
+### 国内PCからの週次商品更新
+
+国内PCでローカルDBの有効なASINを起点に、Amazon.co.jpの商品詳細から価格・画像URL・販売状況を取得します。検索収集と同じ60秒間隔で動くため、約380件では6時間強かかります。公開環境の構築時に国内PCに週1回のジョブを設定し、処理の重複起動を防止してください。
+
+国内PCの `.env` に更新用SSH接続先 `PRODUCT_REFRESH_SSH_TARGET`（例 `deploy@production`）と本番アプリの絶対パス `PRODUCT_REFRESH_REMOTE_ROOT`（例 `/srv/disaster-builder`）を設定します。SSH鍵と本番ホスト鍵を事前に登録し、本番の `venv/bin/python` とDB接続設定を用意します。通知先のHTTPS Webhook URLは `PRODUCT_REFRESH_ALERT_WEBHOOK` で設定します。WebhookにはJSONで処理モード、実行ID、結果を送ります。
+
+```powershell
+$productRefreshFile = 'data/amazon/archive/refresh-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.json'
+venv/Scripts/python.exe -m app.import_amazon_products --refresh $productRefreshFile
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+venv/Scripts/python.exe -m app.import_amazon_products --refresh-check $productRefreshFile
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+venv/Scripts/python.exe -m app.import_amazon_products --refresh-publish $productRefreshFile
+exit $LASTEXITCODE
+```
+
+| 商品ページの結果 | 処理 |
+| --- | --- |
+| 購入可能 | 確認できた価格・画像URLだけを更新 |
+| 一時的な在庫切れ | 観測状態を記録し、最後の価格・画像・登録状態を保持 |
+| 通信失敗、HTTP 404、別ASIN、販売状態が不明 | 再確認として記録し、該当商品のDB値を保持 |
+| 対象ASINの商品ページで販売終了を明示 | 新規購入候補から除外。保存済み購入予定の表示・削除・到着登録と所有記録を維持 |
+| CAPTCHA・アクセス制限 | 収集を中断し、転送用ファイルを生成せずに通知 |
+
+転送は国内PCからSCPで行い、本番側でチェックサム、作成日時、ASIN、既存の商品ID・品目IDと更新前の値を照合します。検証後の反映は一つのDBトランザクションで行います。本番側の `--refresh-check` と `--refresh-apply` はAmazonに接続しません。国内と本番の初期DBでは同じASINに同じ商品ID・品目IDを割り当ててください。本番反映の成功後に国内DB、`products.json`、選定スナップショットの照合情報を同期します。販売終了後の商品を再開する場合は、販売再開を確認して個別に扱います。
+
+収集の一部に再確認が必要な場合は `warning` としてログ・通知に記録し、確認できた項目だけを反映できます。ファイル異常、DB不整合、DB反映失敗では反映を行わず、既存値を保持します。SSHの応答を受け取れなかった場合は本番ログを確認し、有効期限内の同一ファイルで再実行できます。反映済みの場合は二重更新しません。ファイルの有効期間は作成から7日です。
+
+ログの保存先は `data/amazon/archive/product-refresh.log` です。国内PCと本番のそれぞれにJSON Linesで記録し、`--refresh-log` で変更できます。通知先が未設定または到達不能の場合も、ログ・標準出力または標準エラーに結果が残ります。公開環境の構築時にタスクの終了コードとログを監視し、Webhookの到達を確認してください。

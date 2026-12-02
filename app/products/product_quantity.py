@@ -3,7 +3,7 @@ import unicodedata
 from dataclasses import dataclass
 from decimal import Decimal
 
-from app.products.product_variations import EXPANSION_PRODUCTS
+from app.products.product_variations import EXPANSION_PRODUCTS, VARIATIONS, _STOCK_EXPANSION
 
 UNITS = {
     "飲料水": "L", "非常食": "食", "携帯トイレ": "回",
@@ -28,7 +28,7 @@ FOOD_TYPES = {
     "栄養補助・お菓子": {
         "保存ようかん": r"ようかん|羊羹",
         "栄養補助バー": r"カロリーメイト(?!.*ゼリー)|栄養(?:補助|調整).*バー|プロテインバー|満腹バー",
-        "チョコレート": r"チョコレート",
+        "チョコレート": r"チョコバー|チョコレート(?!味|風味)",
         "保存用のお菓子": r"クッキー|ビスケット|キャンディ|保存用のお菓子|miniケーキ|ミニケーキ",
         "ゼリー": r"ゼリー",
         "野菜ジュース・栄養補助飲料": r"野菜ジュース|野菜生活|栄養補助飲料",
@@ -232,8 +232,50 @@ def parse_quantity(item: str, name: str) -> QuantityResult:
         _, identity, count_units, exclude = EXPANSION_PRODUCTS[item]
         if not re.search(identity, title) or re.search(exclude, title):
             return QuantityResult("excluded", None, "用品本体の対象外です")
+        if item in _STOCK_EXPANSION:
+            if re.search(r"(?:防災|非常用|救急)(?:グッズ|用品)?\s*(?:リュック|セット)|\d+\s*点\s*(?:入り|セット)", title) and item in {
+                "給水袋・ポリタンク", "使い捨て手袋", "ホイッスル", "マルチツール", "目隠しポンチョ",
+            }:
+                return QuantityResult("excluded", None, "他の用品との詰め合わせは対象外です")
+            matched = sum(v.matches({"title": title}) for v in VARIATIONS[item])
+            if not matched:
+                return QuantityResult("review", None, "用品の機能・規格・用途を確認してください")
+            if item in {"離乳食", "介護食", "補聴器用電池", "リード・ハーネス"} and matched > 1:
+                return QuantityResult("review", None, "対象月齢・規格・サイズの内訳を確認してください")
+            # 「10枚入 12個セット」の個数は同じ商品包装の倍率。
+            title = re.sub(
+                rf"(\d+\s*(?:{count_units})\s*入り?)\s*[【(]?\s*(\d+)\s*個セット",
+                r"\1×\2パック", title,
+            )
+            title = re.sub(r"([×x*]\s*\d+)\s*個セット", r"\1パック", title)
+        if item == "補聴器用電池":
+            title = re.sub(
+                r"(\d+\s*(?:粒|個|本|枚)(?:入り?)?)\s*(?:[×x*]\s*)?(\d+)\s*シート(?:セット)?",
+                r"\1×\2パック", title,
+            )
         if item == "ペット用飲料水":
             return _water_quantity(title)
+        if item in {"口腔ケア用品", "身体拭きシート"}:
+            title = re.sub(r"(?<!\d)1\s*(?:枚|本)\s*(?:で|ずつ)", " ", title)
+        if item in {"離乳食", "介護食"} and re.search(
+            r"冷凍|冷蔵|約\s*\d+\s*食|\d+\s*(?:日分|種類|種)\s*[×x*]\s*各?\s*\d+\s*食|"
+            r"\d+\s*[-~〜]\s*\d+\s*[かカヶヵ]月", title
+        ):
+            return QuantityResult("review", None, "常温保存と販売単位の確定食数を確認してください")
+        if item in {"離乳食", "介護食"}:
+            title = re.sub(r"\d+\s*食分\s*の\s*(?:野菜|栄養)", " ", title)
+        if item == "使い捨て手袋":
+            if re.search(r"\d+(?:\s*/\s*\d+)+\s*枚|\b(?:xs|s|m|l|xl)(?:\s*/\s*(?:xs|s|m|l|xl)\b)+", title):
+                return QuantityResult("review", None, "販売対象の手袋の入り数・サイズを確認してください")
+            if re.search(r"\d+\s*(?:組|双)", title):
+                count_units = r"組|双"
+            else:
+                pieces = _count_quantity(re.sub(r"枚入(?!り)", "枚入り", title), r"枚")
+                if pieces.quantity is None or pieces.quantity % 2:
+                    return QuantityResult("review", None, "手袋2枚を1組として数えられる販売単位を確認してください")
+                return QuantityResult("success", pieces.quantity / 2)
+        if item == "割り箸・使い捨てスプーン":
+            count_units = r"膳|組|食分" if re.search(r"割り箸|割箸|わりばし", title) else r"本|個|食分"
         if item in {"懐中電灯", "LEDランタン"}:
             title = re.sub(r"(?:乾電池|電池)\s*(?:[×x*:：]\s*)?\d+\s*個(?:付属|付き|入り)?", " ", title)
         if item in {"懐中電灯", "LEDランタン", "充電ケーブル"}:
@@ -299,6 +341,9 @@ def parse_quantity(item: str, name: str) -> QuantityResult:
                 return QuantityResult("success", 1)
         if item == "毛布":
             title = re.sub(r"\d+\s*枚(?:重ね|合わせ)", " ", title)
+        if item == "救急セット":
+            # 20点・124点などはキットの構成点数。販売セット数とは別に扱う。
+            title = re.sub(r"\b\d{2,}\s*点(?!\s*セット)", " ", title)
         if item == "レインコート" and "使い捨て" in title:
             count_units = r"着|枚"
         if item == "ペット用キャリー":
@@ -320,11 +365,14 @@ def parse_quantity(item: str, name: str) -> QuantityResult:
         single_units = {
             "毛布", "レインコート", "救急セット", "携帯ラジオ", "カセットコンロ",
             "哺乳瓶・授乳用品", "ペット用キャリー", "ペット用トイレ用品",
+            "給水袋・ポリタンク", "ヘッドライト", "目隠しポンチョ", "冷却用品",
+            "ホイッスル", "防災ヘルメット", "体温計", "抱っこひも", "ポータブル電源",
+            "マルチツール", "リード・ハーネス", "筆記用具",
         }
         if (
             item in single_units
             and result.reason == "販売単位あたりの数量を確定できません"
-            and not re.search(r"まとめ買い|複数個|\d+\s*(?:枚|個|台|着|本|セット|パック)|[×x*]\s*\d+\s*(?:点|箱|セット|パック)", title)
+            and not re.search(r"まとめ買い|複数個|\d+\s*(?:枚|個|台|着|本|セット|パック|点|箱)|[×x*]\s*\d+\s*(?:点|箱|セット|パック)", title)
         ):
             return QuantityResult("success", 1)
         return result

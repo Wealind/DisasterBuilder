@@ -58,7 +58,8 @@ def register_products(session_factory, products, associate_tag):
             product.price = row["price"]
             product.product_url = canonical_product_url(asin, associate_tag)
             product.image_url = row["image_url"]
-            product.is_active = True
+            if action == "inserted":
+                product.is_active = True
             # 制約違反が起きればトランザクション全体をロールバックする。
             session.flush()
             if item.name in FOOD_TYPES:

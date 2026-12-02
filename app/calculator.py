@@ -129,7 +129,7 @@ def calculate_supplies(
         products = (
             db.query(Product)
             .filter(
-                Product.is_active.is_(True),
+                Product.is_active.is_(True) | Product.asin.is_not(None),
                 Product.quantity_per_package > 0,
             )
             .order_by(Product.id)
@@ -389,8 +389,6 @@ def calculate_supplies(
             )
 
             product_options = []
-            has_real_products = any(product.asin is not None for product in candidates)
-
             for product in candidates:
                 components = food_components.get(product.id, {})
                 food = item.name in FOOD_TYPES
@@ -435,7 +433,7 @@ def calculate_supplies(
                     } if food else {}),
 
                     "image_url": product.image_url,
-                    "url": product.product_url,
+                    "url": product.product_url if product.is_active else None,
 
                     "quantity_per_package": quantity,
 
@@ -457,7 +455,8 @@ def calculate_supplies(
                     "volume_l": product.volume_l,
 
                     "is_sample": product.asin is None,
-                    "selectable": (not food or quantity > 0) and (not has_real_products or product.asin is not None),
+                    "inactive": not product.is_active,
+                    "selectable": product.is_active and product.asin is not None and (not food or quantity > 0),
                 })
 
             # ====================================

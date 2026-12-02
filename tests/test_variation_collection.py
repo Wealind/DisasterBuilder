@@ -9,7 +9,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from app.products.amazon_scraper import AmazonBlockedError, AmazonProduct, canonical_product_url
+from app.products.amazon_scraper import AmazonBlockedError, AmazonProduct, canonical_product_url, parse_product_observation
 from app import import_amazon_products as cli
 from app.import_amazon_products import collect, load_products, main, plan_selection
 from app.products.product_variations import VARIATIONS, search_plan
@@ -24,6 +24,67 @@ def scope_for(item, *ids):
 
 
 class VariationCollectionTests(unittest.TestCase):
+    def test_refresh_publish_runs_remote_apply_only_after_transfer(self):
+        from subprocess import CalledProcessError
+        from app.products.product_refresh import notify, publish_package
+
+        with patch.dict(os.environ, {
+            "PRODUCT_REFRESH_SSH_TARGET": "deploy@production",
+            "PRODUCT_REFRESH_REMOTE_ROOT": "/srv/disaster-builder",
+            "PRODUCT_REFRESH_ALERT_WEBHOOK": "https://example.test/notification",
+        }):
+            with patch("app.products.product_refresh.subprocess.run") as command:
+                command.side_effect = [None, CalledProcessError(1, "scp")]
+                with self.assertRaises(CalledProcessError):
+                    publish_package(Path("refresh.json"))
+                self.assertEqual(command.call_count, 2)
+                command.reset_mock(side_effect=True)
+                publish_package(Path("refresh.json"))
+                self.assertEqual(command.call_count, 3)
+                self.assertIn("--refresh-check", command.call_args.args[0][-1])
+                self.assertIn("--refresh-apply", command.call_args.args[0][-1])
+            with patch("app.products.product_refresh.urlopen") as request:
+                request.return_value.__enter__.return_value.status = 204
+                self.assertEqual(notify({"status": "failed", "mode": "collect"}), "sent")
+                self.assertEqual(request.call_args.args[0].get_method(), "POST")
+
+    def test_product_detail_distinguishes_temporary_errors_and_explicit_discontinuation(self):
+        asin = "B000000001"
+        url = canonical_product_url(asin)
+        prefix = f'<h1 id="productTitle">商品</h1><input id="ASIN" value="{asin}">'
+        unavailable = '<div id="availability">現在お取り扱いできません。</div>'
+        discontinued = '<div id="availability">この商品は販売を終了しました。</div>'
+        self.assertEqual(parse_product_observation(prefix + unavailable, asin, status=200, url=url)["status"], "unavailable")
+        self.assertEqual(parse_product_observation(prefix + discontinued, asin, status=200, url=url)["status"], "discontinued")
+        self.assertEqual(parse_product_observation(prefix + discontinued, asin, status=404, url=url)["status"], "retryable")
+        self.assertEqual(parse_product_observation(discontinued, asin, status=200, url=url)["status"], "retryable")
+        with self.assertRaises(AmazonBlockedError):
+            parse_product_observation("", asin, status=429, url=url)
+        fields = """
+            <button id="add-to-cart-button"></button>
+            <div id="corePrice_feature_div"><span class="a-price"><span class="a-offscreen">￥1,234</span></span></div>
+            <img id="landingImage" src="https://m.media-amazon.com/images/I/test.jpg">
+        """
+        self.assertEqual(parse_product_observation(prefix + fields, asin, status=200, url=url),
+                         {"status": "available", "price": 1234, "image_url": "https://m.media-amazon.com/images/I/test.jpg"})
+
+    def test_reobservation_keeps_verified_food_sale_quantity_and_updates_price(self):
+        item = "栄養補助・お菓子"
+        asin = "B000000002"
+        name = "バランスオンminiケーキ 20個 栄養ぎゅっと1食分"
+        existing = {
+            "asin": asin, "name": name, "item": item, "quantity": 20, "unit": "食分",
+            "status": "success", "price": 1000, "observed_at": "2026-01-01T00:00:00+00:00",
+            "price_observed_at": "2026-01-01T00:00:00+00:00",
+            "food_components": {item: {"quantity": 20, "evidence": "販売単位20個"}},
+        }
+        report = collect([item], Mock(return_value=[product(asin, name, 1200)]),
+                         searches=search_plan({item: VARIATIONS[item][:1]}), existing=[existing])
+        row = report["products"][0]
+        self.assertEqual(row["quantity"], 20)
+        self.assertEqual(row["food_components"], existing["food_components"])
+        self.assertEqual(row["price"], 1200)
+
     def test_collection_uses_definitions_but_fit_comes_from_title(self):
         scope = scope_for("飲料水", "water-long-life", "water-500ml-small")
         row = product("B000000001", "保存水 7年保存 500ml×24本")
