@@ -365,9 +365,7 @@ function bpRenderItems() {
     }
 }
 
-let bpDefaultCapacity = 30;
 
-let bpDefaultMaxWeight = 10;
 
 let bpEditingBagId = null;
 // 保存データ
@@ -392,21 +390,17 @@ function bpNewBagId() {
     return `bag-${Date.now()}-${Math.random() .toString(36).slice(2)}`;
 }
 
-function bpCreatePreviewBags(result) {
-    bpDefaultCapacity = bpNumber(result.backpack_capacity) || 30;
-    bpDefaultMaxWeight = bpNumber(result.max_carry_weight) || 10;
+function bpCreatePreviewBags() {
     const { bags: saved } = loadBackpackInventory();
-    if (saved !== null) {
-        return saved;
-    }
+    if (saved !== null) return saved;
     return [
         {
             id: "preview-bag",
             name: "防災リュック（仮）",
             owner: "",
             location: "",
-            capacity: bpDefaultCapacity,
-            maxWeight: bpDefaultMaxWeight,
+            capacity: settings.backpack_capacity,
+            maxWeight: settings.max_carry_weight,
             baseWeight: null,
             imageUrl: "",
             isPreview: true,
@@ -433,8 +427,9 @@ function bpOpenBagDialog(mode) {
     bpById("bp-form-name").value = bag?.isPreview ? "防災リュック" : bag?.name || "";
     bpById("bp-form-owner").value = bag?.owner || "";
     bpById("bp-form-location").value = bag?.location || "";
-    bpById("bp-form-capacity").value = bag?.capacity ?? bpDefaultCapacity;
-    bpById("bp-form-limit").value = bag?.maxWeight ?? bpDefaultMaxWeight;
+    const defaults = loadBackpackInventory().bags === null ? settings : DEFAULT_SETTINGS;
+    bpById("bp-form-capacity").value = bag?.capacity ?? defaults.backpack_capacity;
+    bpById("bp-form-limit").value = bag?.maxWeight ?? defaults.max_carry_weight;
     bpById("bp-form-weight").value = bag?.baseWeight ?? "";
     bpById("bp-form-image").value = bag?.imageUrl || "";
     bpById("bp-delete-bag").hidden = !bag || bag.isPreview === true;
@@ -1145,6 +1140,8 @@ function bpRender() {
     const empty = bpById("bp-no-bags");
     empty.hidden = Boolean(bag);
     bpRenderTabs();
+    const limits = backpackLimits(bpBags);
+    bpSetText("bp-total-limits", `登録リュック合計 · 容量 ${bpFormat(limits.capacity)}L ／ 重量上限 ${bpFormat(limits.maxWeight)}kg`);
     bpById("bp-add-bag").disabled = false;
     bpById("bp-edit-bag").hidden = !bag;
     bpById("bp-edit-bag").disabled = !bag;
@@ -1192,7 +1189,7 @@ async function initBackpack() {
         bpCatalog = result.items;
         bpItems = managedStockItems(bpCatalog, "go");
         bpById("bp-add-managed-item").disabled = false;
-        bpBags = bpCreatePreviewBags(result);
+        bpBags = bpCreatePreviewBags();
         bpSelectedBag = bpBags[0]?.id || null;
         bpSelectedItem = null;
         bpRender();

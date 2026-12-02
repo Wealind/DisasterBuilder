@@ -123,14 +123,14 @@ class CalculateRequest(BaseModel):
 
     backpack_capacity: float = Field(
         default=30,
-        gt=0,
-        le=1000
+        ge=0,
+        allow_inf_nan=False
     )
 
     max_carry_weight: float = Field(
         default=10,
-        gt=0,
-        le=500
+        ge=0,
+        allow_inf_nan=False
     )
 
     # 表示区分
@@ -330,13 +330,9 @@ def history(request: Request):
 # 家庭設定
 # ========================================
 
-@app.get("/settings", response_class=HTMLResponse)
-def settings(request: Request):
-
-    return render_page(
-        request,
-        "settings"
-    )
+@app.get("/settings", include_in_schema=False)
+def former_settings():
+    return RedirectResponse("/")
 
 
 # ========================================

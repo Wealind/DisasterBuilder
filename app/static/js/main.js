@@ -468,6 +468,15 @@ function summarizeCarryLots(bags) {
     return items;
 }
 
+function backpackLimits(bags) {
+    const registered = (bags ?? []).filter(bag => !bag.isPreview);
+    const sum = field => roundCarryQuantity(registered.reduce((total, bag) => {
+        const value = Number(bag[field]);
+        return total + (Number.isFinite(value) && value > 0 ? value : 0);
+    }, 0));
+    return { capacity: sum("capacity"), maxWeight: sum("maxWeight") };
+}
+
 function carryOwnership(inventory) {
     const bags = inventory.bags ?? [];
     const legacy = loadOwned(GO_KEY);
@@ -585,9 +594,10 @@ function openManagedStockPicker(items, scope, category, refresh) {
 }
 
 function preparationItems(items, scope) {
-    return items.filter(item => item.basis
-        ? item[`${scope}_state`] === "active" && item[`${scope}_priority`] === "essential"
-        : !item.recommended_food);
+    return items.filter(item => !item.supplemental && Number(item[`${scope}_required`]) > 0
+        && (item.basis
+            ? item[`${scope}_state`] === "active" && item[`${scope}_priority`] === "essential"
+            : !item.recommended_food));
 }
 
 function readinessNote(items, scope) {
@@ -739,6 +749,7 @@ async function fetchCalculation(sort = "category") {
     stockSyncOwned();
     const inventory = loadBackpackInventory();
     const carry = carryOwnership(inventory);
+    const limits = backpackLimits(inventory.bags);
     const response = await fetch(
         "/api/calculate",
         {
@@ -753,6 +764,8 @@ async function fetchCalculation(sort = "category") {
                 ...settings,
 
                 sort_by: sort,
+                backpack_capacity: limits.capacity,
+                max_carry_weight: limits.maxWeight,
 
                 owned: ownedHome,
                 owned_go: carry.owned,
@@ -781,30 +794,6 @@ async function fetchCalculation(sort = "category") {
 // ========================================
 // 家庭情報
 // ========================================
-
-function renderHousehold() {
-
-    let family =
-        `大人${settings.adults}人・` +
-        `子供${settings.children}人`;
-
-    if (settings.infants > 0) family += `（乳幼児${settings.infants}人）`;
-    if (settings.seniors > 0) family += `・高齢者${settings.seniors}人`;
-    if (settings.pets > 0) family += `・ペット${settings.pets}匹`;
-
-    setText("family-info", family);
-
-    setText(
-        "home-days-info",
-        `自宅備蓄：${settings.days}日分`
-    );
-
-    setText(
-        "go-days-info",
-        `持ち出し：${settings.go_days}日分`
-    );
-}
-
 
 // ========================================
 // 金額表示
@@ -839,103 +828,6 @@ function renderPrice(prefix, result) {
     setText(
         `${prefix}-price-note`,
         notes.join(" ／ ")
-    );
-}
-
-
-// ========================================
-// 家庭設定画面
-// ========================================
-
-function initSettings() {
-
-    const form = byId("settings-form");
-
-    if (!form) return;
-
-    Object.keys(DEFAULT_SETTINGS)
-        .forEach(key => {
-
-            const input = byId(key);
-
-            if (input) {
-                input.value = settings[key];
-            }
-        });
-
-    form.addEventListener(
-        "submit",
-        event => {
-
-            event.preventDefault();
-
-            showError("");
-
-            if (!form.reportValidity()) return;
-
-            const nextSettings = {};
-
-            Object.keys(DEFAULT_SETTINGS)
-                .forEach(key => {
-
-                    nextSettings[key] =
-                        Number(byId(key).value);
-                });
-
-            if (
-                nextSettings.adults +
-                nextSettings.children < 1
-            ) {
-
-                showError(
-                    "家族の人数は1人以上にしてください。"
-                );
-
-                return;
-            }
-
-            if (
-                nextSettings.infants >
-                nextSettings.children
-            ) {
-
-                showError(
-                    "乳幼児の人数は子供の人数以下にしてください。"
-                );
-
-                return;
-            }
-
-            if (
-                nextSettings.seniors >
-                nextSettings.adults
-            ) {
-
-                showError(
-                    "高齢者の人数は大人の人数以下にしてください。"
-                );
-
-                return;
-            }
-
-            try {
-
-                saveObject(
-                    SETTINGS_KEY,
-                    nextSettings
-                );
-
-                settings = nextSettings;
-
-                window.location.href = "/";
-
-            } catch (error) {
-
-                showError(
-                    "家庭設定を保存できませんでした。"
-                );
-            }
-        }
     );
 }
 
@@ -1081,11 +973,6 @@ document.addEventListener(
             case "dashboard":
                 initDashboard();
                 break;
-
-            case "settings":
-                initSettings();
-                break;
-
 
             case "shopping":
                 initShopping();
@@ -1835,24 +1722,70 @@ function renderDashboardCalculation(items) {
 }
 
 async function initDashboard() {
-    renderHousehold();
+    const form = byId("dashboard-household");
+    const toggle = byId("household-toggle");
+    const inputs = [...form.querySelectorAll("select")];
+    let calculationVersion = 0;
+
+    function renderSettings() {
+        for (const input of inputs) input.value = settings[input.name];
+        for (const [name, max] of [["infants", settings.children], ["seniors", settings.adults]]) {
+            for (const option of form.elements[name].options) option.disabled = Number(option.value) > max;
+        }
+    }
+
+    async function recalculate() {
+        const version = ++calculationVersion;
+        try {
+            const result = await fetchCalculation();
+            if (version === calculationVersion) renderDashboardCalculation(result.items);
+        } catch (error) {
+            if (version === calculationVersion) showError(error.message);
+        }
+    }
+
+    renderSettings();
+    toggle.addEventListener("click", () => {
+        const details = byId("household-details");
+        details.hidden = !details.hidden;
+        toggle.setAttribute("aria-expanded", String(!details.hidden));
+    });
+
+    form.addEventListener("submit", event => event.preventDefault());
+    form.addEventListener("change", () => {
+        const next = { ...settings };
+        for (const input of inputs) next[input.name] = Number(input.value);
+        if (next.adults + next.children < 1) {
+            renderSettings();
+            showError("家族の人数は1人以上にしてください。");
+            return;
+        }
+        next.infants = Math.min(next.infants, next.children);
+        next.seniors = Math.min(next.seniors, next.adults);
+        try {
+            saveObject(SETTINGS_KEY, { ...loadObject(SETTINGS_KEY), ...next });
+        } catch (error) {
+            renderSettings();
+            showError("家庭の条件を保存できませんでした。");
+            return;
+        }
+        settings = next;
+        renderSettings();
+        showError("");
+        recalculate();
+    });
+
     window.addEventListener("pageshow", event => {
         if (event.persisted) window.location.reload();
     });
-
-    try {
-        renderDashboardCalculation((await fetchCalculation()).items);
-        document.querySelectorAll("[data-dashboard-storage]").forEach(button => {
-            button.addEventListener("click", () => {
-                document.querySelectorAll("[data-dashboard-storage]").forEach(filter =>
-                    filter.setAttribute("aria-pressed", String(filter === button)));
-                renderDashboardSupplies(dashboardItems.filter(item => item.quantity > 0), button.dataset.dashboardStorage);
-            });
+    document.querySelectorAll("[data-dashboard-storage]").forEach(button => {
+        button.addEventListener("click", () => {
+            document.querySelectorAll("[data-dashboard-storage]").forEach(filter =>
+                filter.setAttribute("aria-pressed", String(filter === button)));
+            renderDashboardSupplies(dashboardItems.filter(item => item.quantity > 0), button.dataset.dashboardStorage);
         });
-    } catch (error) {
-        showError(error.message);
-        byId("priority-items").replaceChildren();
-    }
+    });
+    await recalculate();
 }
 
 // ========================================

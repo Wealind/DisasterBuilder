@@ -588,11 +588,11 @@ def calculate_supplies(
         # ========================================
 
         capacity_usage = (
-            total_go_volume / backpack_capacity * 100
+            total_go_volume / backpack_capacity * 100 if backpack_capacity else None
         )
 
         weight_usage = (
-            total_go_weight / max_carry_weight * 100
+            total_go_weight / max_carry_weight * 100 if max_carry_weight else None
         )
 
         # ========================================
@@ -642,21 +642,15 @@ def calculate_supplies(
                 2,
             ),
 
-            "capacity_usage": round(
-                capacity_usage,
-                1,
-            ),
+            "capacity_usage": round(capacity_usage, 1) if capacity_usage is not None else None,
 
-            "weight_usage": round(
-                weight_usage,
-                1,
-            ),
+            "weight_usage": round(weight_usage, 1) if weight_usage is not None else None,
 
             "capacity_exceeded":
-                total_go_volume > backpack_capacity,
+                backpack_capacity > 0 and total_go_volume > backpack_capacity,
 
             "weight_exceeded":
-                total_go_weight > max_carry_weight,
+                max_carry_weight > 0 and total_go_weight > max_carry_weight,
 
             "unknown_weight_count":
                 unknown_weight_count,

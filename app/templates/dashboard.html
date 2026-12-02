@@ -6,18 +6,37 @@
 
 {% block content %}
 
-<header class="page-heading">
-    <h1>わが家に必要な防災用品</h1>
-</header>
+{% macro household_field(name, label, first, last, unit) %}
+<label class="household-field">
+    <span>{{ label }}</span>
+    <select name="{{ name }}">
+        {% for value in range(first, last + 1) %}
+        <option value="{{ value }}">{{ value }}{{ unit }}</option>
+        {% endfor %}
+    </select>
+</label>
+{% endmacro %}
 
-<div class="card household-bar">
-    <div class="household-info">
-        <span class="chip" id="family-info">-</span>
-        <span class="chip" id="home-days-info">-</span>
-        <span class="chip" id="go-days-info">-</span>
-    </div>
-    <a href="/settings" class="button button-outline">条件を変更</a>
-</div>
+<header class="page-heading household-heading">
+    <h1>わが家に必要な防災用品</h1>
+    <p>家族構成や備蓄日数に合わせて、必要な防災用品と数量を自動で計算します。<br>
+        すでに持っている用品を登録し、不足している用品を準備しましょう。</p>
+    <form id="dashboard-household" class="household-bar">
+        <div class="household-row">
+            {{ household_field("adults", "大人", 0, 30, "人") }}
+            {{ household_field("children", "子供", 0, 30, "人") }}
+            {{ household_field("days", "自宅備蓄", 1, 30, "日分") }}
+            {{ household_field("go_days", "非常持ち出し", 1, 3, "日分") }}
+            <button class="household-toggle" id="household-toggle" type="button"
+                    aria-expanded="false" aria-controls="household-details">詳細条件</button>
+        </div>
+        <div class="household-row household-details" id="household-details" hidden>
+            {{ household_field("infants", "うち乳幼児", 0, 30, "人") }}
+            {{ household_field("seniors", "うち高齢者", 0, 30, "人") }}
+            {{ household_field("pets", "ペット", 0, 30, "匹") }}
+        </div>
+    </form>
+</header>
 
 <section class="dashboard-section" aria-labelledby="readiness-heading">
     <div class="section-heading">
