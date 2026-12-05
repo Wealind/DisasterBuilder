@@ -1,0 +1,76 @@
+{% macro household_field(name, label, first, last, unit) %}
+<label class="household-field">
+    
+    <select name="{{ name }}" aria-label="{{ label }}">
+        {% for value in range(first, last + 1) %}
+        <option value="{{ value }}">{{ label }} {{ value }}{{ unit }}</option>
+        {% endfor %}
+    </select>
+</label>
+{% endmacro %}
+
+<header class="page-heading household-heading">
+    <h1>{{ management_title }}</h1>
+    <p>家族構成や備蓄日数に合わせて、必要な防災用品と数量を自動で計算します。 すでに持っている用品を登録し、不足している用品を準備しましょう。</p>
+    <form id="management-household" class="household-bar">
+        <div class="household-row">
+            {{ household_field("adults", "大人", 0, 30, "人") }}
+            {{ household_field("children", "子供", 0, 30, "人") }}
+            {{ household_field("days", "自宅備蓄", 1, 30, "日分") }}
+            {{ household_field("go_days", "非常持ち出し", 1, 3, "日分") }}
+            <button class="household-toggle" id="household-toggle" type="button"
+                    aria-expanded="false" aria-controls="household-details">詳細条件</button>
+        </div>
+        <div class="household-row household-details" id="household-details" hidden>
+            {{ household_field("infants", "うち乳幼児", 0, 30, "人") }}
+            {{ household_field("seniors", "うち高齢者", 0, 30, "人") }}
+            {{ household_field("pets", "ペット", 0, 30, "匹") }}
+        </div>
+    </form>
+
+
+<section class="management-summary" aria-labelledby="readiness-heading">
+    <h2 id="readiness-heading">わが家の防災準備状況</h2>
+    <div class="management-metrics">
+        <div class="management-overall">
+            <div class="readiness-ring" id="readiness-ring">
+                <div class="readiness-inner">
+                    <span>全体</span>
+                    <strong id="overall-rate">-</strong>
+                </div>
+            </div>
+        </div>
+        {% for scope, title, url in [('home', '自宅備蓄', '/'), ('go', '非常持ち出し', '/backpack')] %}
+        <section class="management-scope">
+            <h3><a href="{{ url }}" {% if scope == management_scope %}aria-current="page"{% endif %}>{{ title }}</a></h3>
+            <div class="management-priorities">
+                {% for priority, label in [('essential', '必須'), ('recommended', '推奨')] %}
+                {% set prefix = scope ~ '-' ~ priority %}
+                {% if scope == 'home' and management_scope == 'home' %}
+                <button type="button" class="management-metric-button" data-stock-filter="short-{{ priority }}" aria-pressed="false">
+                {% else %}
+                <div>
+                {% endif %}
+                    <span>{{ label }}</span>
+                    <span class="management-count"><strong id="{{ prefix }}-completed">0</strong><span id="{{ prefix }}-required"> / 0種類</span></span>
+                    <span class="management-progress" id="{{ prefix }}-progress" role="progressbar"
+                          aria-label="{{ title }}の{{ label }}備蓄品の準備状況" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></span>
+                {% if scope == 'home' and management_scope == 'home' %}</button>{% else %}</div>{% endif %}
+                {% endfor %}
+            </div>
+        </section>
+        {% endfor %}
+        <section class="management-expiry">
+            <h3>期限管理</h3>
+            <div class="management-expiry-counts">
+                {% for state, label in [('expired', '期限切れ'), ('soon', '期限間近'), ('unknown', '期限未確認')] %}
+                <a href="/expiry?filter={{ state }}" class="management-metric-button expiry-{{ state }}">
+                    <span>{{ label }}</span><strong><span id="management-expiry-{{ state }}">0</span>件</strong>
+                </a>
+                {% endfor %}
+            </div>
+        </section>
+    </div>
+</section>
+<p class="error" id="page-error" role="alert"></p>
+</header>

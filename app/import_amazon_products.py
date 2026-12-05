@@ -28,7 +28,8 @@ PRODUCT_FIELDS = {
     "item", "keyword", "asin", "name", "price", "quantity", "unit", "image_url", "product_url",
     "brand", "status", "reason", "sources", "observed_at", "price_observed_at", "latest_price_status",
     "availability", "meal_verification", "food_components",
-    "refresh_observed_at", "last_refresh_status",
+    "refresh_observed_at", "last_refresh_status", "shelf_life_months", "shelf_life_source",
+    "shelf_life_status",
 }
 
 
@@ -119,6 +120,14 @@ def _merge_product(products, row):
     if latest_refresh:
         result.update(refresh_observed_at=latest_refresh["refresh_observed_at"],
                       last_refresh_status=latest_refresh.get("last_refresh_status"))
+    shelf_life = next(
+        (entry for entry in (row, previous) if entry.get("shelf_life_months")),
+        row if row.get("shelf_life_status") else previous,
+    )
+    for key in ("shelf_life_months", "shelf_life_source", "shelf_life_status"):
+        result.pop(key, None)
+        if key in shelf_life:
+            result[key] = shelf_life[key]
     products[asin] = result
 
 

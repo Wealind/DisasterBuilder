@@ -157,8 +157,7 @@ function bpGetSelectedBag() {
 }
 // 収納用品
 
-function bpGetItemLots(itemId) {
-    const bag = bpGetSelectedBag();
+function bpGetItemLots(itemId, bag = bpGetSelectedBag()) {
     if (!bag) {
         return [];
     }
@@ -211,30 +210,8 @@ function bpCalculateBag(bag) {
 }
 
 function bpRenderMetrics() {
-    const carry = bpCarryOwnership();
-    for (const priority of ["essential", "recommended"]) {
-        const required = bpItems.filter(item => item.basis
-            ? item.go_state === "active" && item.go_priority === priority
-            : (item.priority || "recommended") === priority);
-        const total = required.length;
-        const completed = required.filter(item => item.basis
-            ? item.go_shortage === 0
-            : bpLotHouseholdQuantity(item, carry) >= bpNumber(item.go_required)).length;
-        const prefix = `bp-${priority}`;
-        bpSetText(`${prefix}-completed`, completed);
-        bpSetText(`${prefix}-required`, `/ ${total}種類`);
-        bpSetText(`${prefix}-shortage`, `残り${total - completed}種類`);
-        bpSetProgress(`${prefix}-progress`, completed, total);
-        bpById(`${prefix}-progress`).parentElement.setAttribute(
-            "aria-valuenow", String(total ? Math.round(completed / total * 100) : 0));
-    }
-    const lots = bpLotAllLots();
-    const expired = lots.filter( lot => bpLotStatus(lot) === "expired" ).length;
-    const expiring = lots.filter( lot => bpLotStatus(lot) === "soon" ).length;
-    const unknown = lots.filter( lot => bpLotStatus(lot) === "unknown" ).length;
-    bpSetText("bp-expired", expired);
-    bpSetText("bp-expiring", expiring);
-    bpSetText("bp-unknown", unknown);
+    const ids = new Set(bpItems.filter(item => !isBackpackItem(item)).map(item => String(item.id)));
+    renderManagementSummary(bpCatalog, bpLotAllLots().filter(lot => ids.has(String(lot.itemId))), bpLotStatus);
 }
 
 function bpRenderTabs() {
@@ -305,9 +282,9 @@ function bpRenderBag() {
     );
 }
 
-function bpCreateItemCard(item, packedElsewhere) {
-    const quantity = bpGetItemQuantity(item.id);
-    const lots = bpGetItemLots(item.id);
+function bpCreateItemCard(item, packedElsewhere, bag = bpGetSelectedBag()) {
+    const lots = bpGetItemLots(item.id, bag);
+    const quantity = lots.reduce((sum, lot) => sum + bpNumber(lot.quantity), 0);
     const card = bpElement( "button", "bp-item-card" );
     card.type = "button";
     card.classList.toggle("is-packed-elsewhere", packedElsewhere);
@@ -326,7 +303,7 @@ function bpCreateItemCard(item, packedElsewhere) {
         empty.innerHTML = BP_ICONS.plus;
         image.append(empty);
     }
-    const name = bpElement( "div", "bp-item-name", item.name + (item.external ? "（着用・別持参）" : item.go_state === "unmanaged" ? "（集計対象外・在庫あり）" : item.go_state === "unset" ? "（必要性未確認）" : "") );
+    const name = bpElement( "div", "bp-item-name", item.name + (item.external ? "（着用・別持参）" : item.go_state === "unmanaged" ? "（集計対象外・在庫あり）" : "") );
     const quantityLabel = bpElement(
         "div",
         "bp-item-quantity",
@@ -335,6 +312,8 @@ function bpCreateItemCard(item, packedElsewhere) {
             : packedElsewhere ? "別リュックに収納済み" : "未収納"
     );
     card.append(image, name, quantityLabel);
+    card.append(createItemPriorityLabel(item, "go"));
+    if (bpById("bp-expiry-filter").value !== "all") card.append(bpElement("span", "bp-detail-note", bag.name));
     if (item.go_rule?.endsWith(" B")) {
         card.append(bpElement("div", "bp-detail-note", `リュックごとの目安 1${item.unit}`));
     }
@@ -344,7 +323,10 @@ function bpCreateItemCard(item, packedElsewhere) {
     card.classList.toggle("has-expiring", !expired && soon);
     if (expired || soon) card.title = expired ? "期限切れの商品が含まれています。" : "期限間近の商品が含まれています。";
     card.addEventListener("click", () => {
+        const switchedBag = bag && bpSelectedBag !== bag.id;
+        if (bag) bpSelectedBag = bag.id;
         bpSelectedItem = String(item.id);
+        if (switchedBag) bpRender();
         openPurchasePlanForItem(item.id, "go", null, "owned");
     });
     return card;
@@ -355,7 +337,19 @@ function bpRenderItems() {
     container.replaceChildren();
     // リュック本体は収納用品に含めない
     const items = bpItems.filter(item => !isBackpackItem(item));
-    const otherBags = bpBags.filter(bag => bag.id !== bpSelectedBag && !bag.isPreview);
+    const filter = bpById("bp-expiry-filter").value;
+    if (filter !== "all") {
+        for (const bag of bpBags) {
+            for (const item of items) {
+                if (bpGetItemLots(item.id, bag).some(lot => matchesExpiryFilter(bpLotStatus(lot), filter))) {
+                    container.append(bpCreateItemCard(item, false, bag));
+                }
+            }
+        }
+        if (!container.childElementCount) container.append(bpElement("p", "muted", "該当する用品はありません。"));
+        return;
+    }
+    const otherBags = bpBags.filter(bag => bag.id !== bpSelectedBag);
     const otherLots = otherBags.flatMap(bag => bag.lots || []);
     for (const item of items) {
         const packedElsewhere = item.go_household && item.go_required > 0 && !bpGetItemLots(item.id).length &&
@@ -390,25 +384,6 @@ function bpNewBagId() {
     return `bag-${Date.now()}-${Math.random() .toString(36).slice(2)}`;
 }
 
-function bpCreatePreviewBags() {
-    const { bags: saved } = loadBackpackInventory();
-    if (saved !== null) return saved;
-    return [
-        {
-            id: "preview-bag",
-            name: "防災リュック（仮）",
-            owner: "",
-            location: "",
-            capacity: settings.backpack_capacity,
-            maxWeight: settings.max_carry_weight,
-            baseWeight: null,
-            imageUrl: "",
-            isPreview: true,
-            lots: []
-        }
-    ];
-}
-
 function bpShowFormError(message) {
     const element = bpById("bp-form-error");
     element.textContent = message;
@@ -424,7 +399,7 @@ function bpOpenBagDialog(mode) {
     bpById("bp-bag-form").reset();
     bpShowFormError("");
     bpSetText( "bp-dialog-title", bag ? "リュック編集" : "リュック登録" );
-    bpById("bp-form-name").value = bag?.isPreview ? "防災リュック" : bag?.name || "";
+    bpById("bp-form-name").value = bag?.name || "";
     bpById("bp-form-owner").value = bag?.owner || "";
     bpById("bp-form-location").value = bag?.location || "";
     const defaults = loadBackpackInventory().bags === null ? settings : DEFAULT_SETTINGS;
@@ -432,8 +407,8 @@ function bpOpenBagDialog(mode) {
     bpById("bp-form-limit").value = bag?.maxWeight ?? defaults.max_carry_weight;
     bpById("bp-form-weight").value = bag?.baseWeight ?? "";
     bpById("bp-form-image").value = bag?.imageUrl || "";
-    bpById("bp-delete-bag").hidden = !bag || bag.isPreview === true;
-    bpSetText( "bp-save-bag", bag && !bag.isPreview ? "保存する" : "登録する" );
+    bpById("bp-delete-bag").hidden = !bag;
+    bpSetText( "bp-save-bag", bag ? "保存する" : "登録する" );
     bpById("bp-bag-dialog").showModal();
 }
 
@@ -484,7 +459,7 @@ async function bpSubmitBag(event) {
     const existing = bpBags.find( bag => bag.id === bpEditingBagId );
     const now = new Date().toISOString();
     const bag = {
-        id: existing && !existing.isPreview ? existing.id : bpNewBagId(),
+        id: existing?.id ?? bpNewBagId(),
         name,
         owner,
         location,
@@ -492,18 +467,11 @@ async function bpSubmitBag(event) {
         maxWeight,
         baseWeight,
         imageUrl,
-        isPreview: false,
         lots: existing?.lots || [],
         createdAt: existing?.createdAt || now,
         updatedAt: now
     };
-    // 仮リュックは正式登録時に置き換える
-    let nextBags = bpBags.filter( entry => entry.id !== bpEditingBagId && !entry.isPreview );
-    if (existing && !existing.isPreview) {
-        nextBags = bpBags.map( entry => entry.id === existing.id ? bag : entry );
-    } else {
-        nextBags.push(bag);
-    }
+    const nextBags = existing ? bpBags.map(entry => entry.id === existing.id ? bag : entry) : [...bpBags, bag];
     try {
         bpSaveBags(nextBags);
         bpSelectedBag = bag.id;
@@ -520,7 +488,7 @@ async function bpSubmitBag(event) {
 
 async function bpDeleteBag() {
     const bag = bpBags.find( entry => entry.id === bpEditingBagId );
-    if (!bag || bag.isPreview) {
+    if (!bag) {
         return;
     }
     // 収納用品がある場合は削除不可
@@ -549,6 +517,7 @@ async function bpDeleteBag() {
 }
 
 function bpInitBagManagement() {
+    bpById("bp-bag-empty")?.addEventListener("click", () => bpOpenBagDialog("add"));
     bpById("bp-add-bag")?.addEventListener("click", () => bpOpenBagDialog("add"));
     bpById("bp-edit-bag")?.addEventListener("click", () => bpOpenBagDialog("edit"));
     bpById("bp-cancel-bag") .addEventListener( "click", bpCloseBagDialog );
@@ -620,7 +589,7 @@ function bpLotStatusLabel(lot) {
 // 全リュックの収納数量
 
 function bpLotAllLots() {
-    return bpBags.filter(bag => !bag.isPreview).flatMap(bag => bag.lots || []);
+    return bpBags.flatMap(bag => bag.lots || []);
 }
 
 function bpCarryOwnership() {
@@ -676,11 +645,6 @@ function bpOpenLotDialog(
     if (!bag || !item) {
         return;
     }
-    if (bag.isPreview) {
-        window.alert( "先にリュック本体を正式登録してください。" );
-        bpOpenBagDialog("edit");
-        return;
-    }
     const lot = lotId ? bag.lots.find( entry => entry.id === lotId ) : null;
     if (mode !== "add" && !lot) {
         return;
@@ -718,6 +682,7 @@ function bpOpenLotDialog(
     bpById( "bp-lot-reason-field" ).hidden = !isConsume;
     bpById( "bp-lot-name" ).required = !isConsume;
     bpById("bp-lot-name").value = lot?.name || item.name;
+    setExpiryProductSuggestions(byId("bp-lot-expiry-products"), item);
     bpSetText(
         "bp-lot-quantity-label",
         `${isConsume ? "処理数量" : "収納数量"}` +
@@ -731,8 +696,7 @@ function bpOpenLotDialog(
         quantityInput.max = lot.quantity;
     }
     bpById("bp-lot-purchased").value = lot?.purchased || "";
-    bpById("bp-lot-expiry-mode").checked = lot?.expiryMode === "none";
-    bpById("bp-lot-expiry").value = lot?.expiry || "";
+    bpLotEditState.expiryFields = createExpiryFields(byId("bp-lot-expiry-fields"), lot, item, null, byId("bp-lot-purchased"));
     bpSetText(
         "bp-lot-weight-label",
         `1${item.unit}あたりの重量（kg）`
@@ -747,7 +711,6 @@ function bpOpenLotDialog(
     bpById("bp-lot-volume").value = unitVolume === null ? "" : bpLotRound(unitVolume);
     bpById("bp-lot-image-url").value = lot?.imageUrl || "";
     bpSetText( "bp-lot-submit", mode === "add" ? "登録する" : mode === "edit" ? "保存する" : "確定する" );
-    bpLotUpdateExpiryField();
     bpLotUpdateEstimate();
     bpById("bp-lot-dialog").showModal();
 }
@@ -774,7 +737,7 @@ function bpSubmitLot(event) {
     // 保存に成功するまでは既存データを変更しない
     const nextBags = JSON.parse( JSON.stringify(bpBags) );
     const bag = nextBags.find( entry => entry.id === state.bagId );
-    if (!bag || bag.isPreview) {
+    if (!bag) {
         bpLotShowError( "収納先のリュックが見つかりません。" );
         return;
     }
@@ -816,8 +779,7 @@ function bpSubmitLot(event) {
     } else {
         const name = bpById( "bp-lot-name" ).value.trim();
         const purchased = bpById( "bp-lot-purchased" ).value;
-        const expiryMode = bpById("bp-lot-expiry-mode").checked ? "none" : bpById("bp-lot-expiry").value ? "date" : "unknown";
-        const expiry = expiryMode === "date" ? bpById("bp-lot-expiry").value : "";
+        const expiryFields = state.expiryFields.value();
         const unitWeightKg = bpLotOptionalNumber( "bp-lot-weight" );
         const unitVolumeL = bpLotOptionalNumber( "bp-lot-volume" );
         const imageUrl = bpById( "bp-lot-image-url" ).value.trim();
@@ -826,7 +788,7 @@ function bpSubmitLot(event) {
             return;
         }
         if (
-            purchased && expiry && expiry < purchased
+            purchased && expiryFields.expiry && expiryFields.expiry < purchased && expiryFields.expiry !== existing?.expiry
         ) {
             bpLotShowError( "使用期限が購入日より前になっています。" );
             return;
@@ -860,8 +822,7 @@ function bpSubmitLot(event) {
             name,
             quantity: bpLotRound(quantity),
             purchased,
-            expiryMode,
-            expiry,
+            ...expiryFields,
             unitWeightKg,
             unitVolumeL,
             imageUrl,
@@ -910,12 +871,13 @@ function bpLotSummaryCell(label, value) {
 
 function bpCreateLotRow(item, lot) {
     const row = bpElement( "div", "bp-lot-row" );
+    row.dataset.lotId = lot.id;
     const info = bpElement( "div", "bp-lot-info" );
     const name = bpElement( "div", "bp-lot-product-name", lot.name );
     const meta = bpElement( "div", "bp-lot-meta" );
     const status = bpLotStatus(lot);
     const expiryText = lot.expiryMode === "date"
-        ? `期限：${bpLotFormatDate(lot.expiry)}`
+        ? `期限：${lot.expiryPrecision === "month" ? lotExpiryText(lot) : bpLotFormatDate(lot.expiry)}`
         : bpLotStatusLabel(lot);
     meta.append(
         bpElement(
@@ -1104,12 +1066,6 @@ function bpInitItemManagement() {
     bpById("bp-lot-dialog").addEventListener("close", bpManagementHandleLotClose);
 }
 
-function bpLotUpdateExpiryField() {
-    const none = bpById("bp-lot-expiry-mode").checked;
-    bpById("bp-lot-expiry").disabled = none;
-    if (none) bpById("bp-lot-expiry").value = "";
-}
-
 function bpRecordHistory(bag, action, lot, quantity, timestamp) {
     if (!Array.isArray(bag.history)) bag.history = [];
     bag.history.push({
@@ -1136,16 +1092,24 @@ function bpRender() {
     if (!bpById("bp-items")) return;
     const bag = bpGetSelectedBag();
     const workspace = bpById("bp-items").closest(".bp-workspace-body");
-    workspace.hidden = !bag;
-    const empty = bpById("bp-no-bags");
-    empty.hidden = Boolean(bag);
+    workspace.classList.toggle("has-no-bag", !bag);
+    bpById("bp-bag-empty").hidden = Boolean(bag);
+    for (const note of workspace.querySelectorAll(".bp-empty-note")) note.hidden = Boolean(bag);
+    bpById("bp-bag-image").hidden = !bag;
+    for (const element of workspace.querySelectorAll(".bp-bag-description, .bp-bag-stat")) element.hidden = !bag;
+    bpById("bp-total-limits").hidden = !bag;
+    bpById("bp-expiry-filter").value = bag ? bpById("bp-expiry-filter").value : "all";
+    bpById("bp-expiry-filter").hidden = !bag;
+    bpById("bp-add-managed-item").disabled = !bag;
     bpRenderTabs();
     const limits = backpackLimits(bpBags);
     bpSetText("bp-total-limits", `登録リュック合計 · 容量 ${bpFormat(limits.capacity)}L ／ 重量上限 ${bpFormat(limits.maxWeight)}kg`);
-    bpById("bp-add-bag").disabled = false;
+    bpById("bp-add-bag").hidden = !bag;
+    bpById("bp-add-bag").disabled = !bag;
     bpById("bp-edit-bag").hidden = !bag;
     bpById("bp-edit-bag").disabled = !bag;
-    if (bag) { bpRenderBag(); bpRenderItems(); }
+    if (bag) bpRenderBag();
+    bpRenderItems();
     bpRenderMetrics();
 }
 
@@ -1160,7 +1124,12 @@ function bpInitLotManagement() {
     form.dataset.initialized = "true";
     form.addEventListener( "submit", bpSubmitLot );
     bpById("bp-lot-cancel") .addEventListener( "click", bpCloseLotDialog );
-    bpById("bp-lot-expiry-mode") .addEventListener( "change", bpLotUpdateExpiryField );
+    bpById("bp-lot-purchased").addEventListener("change", () => bpLotEditState?.expiryFields.syncPurchase());
+    bpById("bp-lot-name").addEventListener("input", () => {
+        const item = bpLotGetItem(bpLotEditState?.itemId);
+        const product = item?.product_options.find(row => row.name === bpById("bp-lot-name").value.trim());
+        bpLotEditState?.expiryFields.suggest(item, product);
+    });
     for (const id of [
         "bp-lot-quantity",
         "bp-lot-weight",
@@ -1188,11 +1157,13 @@ async function initBackpack() {
         const result = await fetchCalculation();
         bpCatalog = result.items;
         bpItems = managedStockItems(bpCatalog, "go");
-        bpById("bp-add-managed-item").disabled = false;
-        bpBags = bpCreatePreviewBags();
+        bpBags = loadBackpackInventory().bags ?? [];
         bpSelectedBag = bpBags[0]?.id || null;
         bpSelectedItem = null;
+        const filter = bpById("bp-expiry-filter");
+        filter.addEventListener("change", bpRender);
         bpRender();
+        initManagementHousehold();
     } catch (error) {
         const el = bpById("bp-error");
         el.hidden = false;

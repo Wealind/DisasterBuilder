@@ -238,19 +238,6 @@ def render_page(
 
 
 # ========================================
-# ダッシュボード
-# ========================================
-
-@app.get("/", response_class=HTMLResponse)
-def dashboard(request: Request):
-
-    return render_page(
-        request,
-        "dashboard"
-    )
-
-
-# ========================================
 # 防災用品の構成
 # ========================================
 
@@ -265,7 +252,8 @@ def builder(request: Request):
 # 自宅備蓄管理
 # ========================================
 
-@app.get("/stock", response_class=HTMLResponse)
+@app.get("/", response_class=HTMLResponse)
+@app.get("/stock", response_class=HTMLResponse, include_in_schema=False)
 def stock(request: Request):
 
     return render_page(
@@ -293,11 +281,7 @@ def backpack(request: Request):
 
 @app.get("/expiry", response_class=HTMLResponse)
 def expiry(request: Request):
-
-    return render_page(
-        request,
-        "expiry"
-    )
+    return render_page(request, "expiry")
 
 
 # ========================================
@@ -317,19 +301,7 @@ def shopping(request: Request):
 # 購入・消費履歴
 # ========================================
 
-@app.get("/history", response_class=HTMLResponse)
-def history(request: Request):
-
-    return render_page(
-        request,
-        "history"
-    )
-
-
-# ========================================
-# 家庭設定
-# ========================================
-
+@app.get("/history", include_in_schema=False)
 @app.get("/settings", include_in_schema=False)
 def former_settings():
     return RedirectResponse("/")

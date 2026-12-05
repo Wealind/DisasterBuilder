@@ -379,25 +379,7 @@ function stockMatchesFilter(item, filter) {
         return stockShortage(item) > 0 && (filter === "short" || filter === `short-${item.home_priority || item.priority}`);
     }
 
-    return stockGetLots(item.id).some(lot => {
-
-        const status = stockLotStatus(lot);
-
-        if (filter === "unknown") {
-
-            return (
-                status === "unknown" ||
-                status === "legacy"
-            );
-        }
-
-        if (filter === "expiry") {
-
-            return status !== "valid";
-        }
-
-        return status === filter;
-    });
+    return stockGetLots(item.id).some(lot => matchesExpiryFilter(stockLotStatus(lot), filter));
 }
 
 
@@ -406,64 +388,9 @@ function stockMatchesFilter(item, filter) {
 // ========================================
 
 function stockRenderMetrics() {
-
-    for (const priority of ["essential", "recommended"]) {
-        const required = stockItems.filter(item => item.basis
-            ? item.home_state === "active" && item.home_priority === priority
-            : (item.priority || "recommended") === priority);
-        const completed = required.filter(item => stockShortage(item) <= 0).length;
-        const total = required.length;
-        const rate = total ? completed / total * 100 : 0;
-        const prefix = `stock-${priority}`;
-        setText(`${prefix}-completed`, String(completed));
-        setText(`${prefix}-required`, `/ ${total}種類`);
-        setText(`${prefix}-shortage`, `残り${total - completed}種類`);
-        const progress = byId(`${prefix}-progress`);
-        progress.setAttribute("aria-valuenow", String(Math.round(rate)));
-        progress.firstElementChild.style.width = `${rate}%`;
-    }
-
-    const lots = stockItems.flatMap(
-        item => stockGetLots(item.id)
-    );
-
-    const expired = lots.filter(
-        lot => stockLotStatus(lot) === "expired"
-    ).length;
-
-    const soon = lots.filter(
-        lot => stockLotStatus(lot) === "soon"
-    ).length;
-
-    const unknown = lots.filter(lot => {
-
-        const status = stockLotStatus(lot);
-
-        return (
-            status === "unknown" ||
-            status === "legacy"
-        );
-
-    }).length;
-
-    setText(
-        "stock-expired",
-        String(expired)
-    );
-
-    setText(
-        "stock-expiring",
-        String(soon)
-    );
-
-    setText(
-        "stock-unknown",
-        String(unknown)
-    );
-
+    renderManagementSummary(stockCatalog, stockItems.flatMap(item => stockGetLots(item.id)), stockLotStatus);
     stockUpdateMetricSelection();
 }
-
 
 // ========================================
 // 上部集計の選択状態
@@ -480,11 +407,6 @@ function stockUpdateMetricSelection() {
 
         const active =
             button.dataset.stockFilter === filter;
-
-        button.classList.toggle(
-            "is-active",
-            active
-        );
 
         button.setAttribute(
             "aria-pressed",
@@ -529,6 +451,7 @@ function stockCreateLotRow(item, lot) {
         "div",
         "stock-lot"
     );
+    row.dataset.lotId = lot.id;
 
     const info = createElement(
         "div",
@@ -559,7 +482,7 @@ function stockCreateLotRow(item, lot) {
         case "expired":
 
             expiryText =
-                `期限：${lot.expiry}（期限切れ）`;
+                `期限：${lotExpiryText(lot)}（期限切れ）`;
 
             expiryClass = "stock-danger";
 
@@ -568,7 +491,7 @@ function stockCreateLotRow(item, lot) {
         case "soon":
 
             expiryText =
-                `期限：${lot.expiry}（期限間近）`;
+                `期限：${lotExpiryText(lot)}（期限間近）`;
 
             expiryClass = "stock-shortage";
 
@@ -598,7 +521,7 @@ function stockCreateLotRow(item, lot) {
 
                     ? "期限管理対象外"
 
-                    : `期限：${lot.expiry}`;
+                    : `期限：${lotExpiryText(lot)}`;
     }
 
     details.appendChild(
@@ -762,9 +685,6 @@ function stockCreateNotice(item) {
 
 function stockCreateCard(item) {
     const owned = stockValidQuantity(item.id);
-    const priority = item.basis ? item.home_priority : item.priority;
-    const labelStatus = item.home_state === "unset" ? "unset" : priority;
-    const priorityLabel = { essential: "必須", recommended: "推奨", optional: "任意", unset: "必要性未確認" }[labelStatus] || "対象外";
     const lots = stockGetLots(item.id);
     const card = createElement("button", "bp-item-card stock-item-card");
     card.type = "button";
@@ -778,14 +698,14 @@ function stockCreateCard(item) {
         createElement("span", "bp-item-name", item.name),
         createElement("span", "bp-item-quantity", `${format(owned)} / ${format(item.home_required)}${item.unit}`),
         stockCreateProgress(owned, item.home_required),
-        createElement("span", `stock-item-priority ${labelStatus || ""}`, priorityLabel)
+        createItemPriorityLabel(item, "home")
     );
     card.addEventListener("click", () => stockOpenManagement(item));
     return card;
 }
 
 function stockSupplyImage(item, className) {
-    const visual = dashboardSupplyImage(item, false);
+    const visual = supplyImage(item);
     visual.className = className;
     return visual;
 }
@@ -899,6 +819,7 @@ function stockFoodBundles(item) {
 
 function stockUpdateUnit({ preserveBundle = false } = {}) {
     const item = stockCatalog.find(row => String(row.id) === byId("stock-item").value);
+    setExpiryProductSuggestions(byId("stock-expiry-products"), item);
     const select = byId("stock-food-bundle");
     const bundles = stockFoodBundles(item);
     if (!preserveBundle) {
@@ -913,19 +834,13 @@ function stockUpdateUnit({ preserveBundle = false } = {}) {
         .join(" ／ ") + "。期限を指定する場合は最も早い期限を入力してください。" : "");
 }
 
-function stockUpdateExpiryField() {
-
-    const enabled =
-
-        byId("stock-expiry-mode").value === "date"
-
-        && stockEditState?.mode !== "consume";
-
-    byId("stock-expiry-field").hidden = !enabled;
-
-    byId("stock-expiry").required = enabled;
+function stockSuggestExpiry() {
+    const item = stockCatalog.find(row => String(row.id) === byId("stock-item").value);
+    const bundleId = byId("stock-food-bundle").value;
+    const name = byId("stock-name").value.trim();
+    const product = item?.product_options.find(row => bundleId ? String(row.id) === bundleId : row.name === name);
+    stockEditState?.expiryFields?.suggest(item, product);
 }
-
 
 function stockOpenDialog(
     mode,
@@ -997,6 +912,8 @@ function stockOpenDialog(
     byId("stock-detail-fields").hidden = consuming;
 
     byId("stock-date-fields").hidden = consuming;
+    byId("stock-extra-fields").hidden = consuming;
+    byId("stock-extra-fields").open = mode === "edit";
 
     byId("stock-reason-field").hidden = !consuming || deleting;
 
@@ -1023,17 +940,6 @@ function stockOpenDialog(
 
     byId("stock-purchased").value =
         lot?.purchased || "";
-
-    byId("stock-expiry").value =
-        lot?.expiry || "";
-
-    byId("stock-expiry-mode").value =
-
-        lot?.expiryMode === "legacy"
-
-            ? "unknown"
-
-            : lot?.expiryMode || "unknown";
 
     byId("stock-location").value =
         lot?.location || "";
@@ -1066,7 +972,8 @@ function stockOpenDialog(
 
     stockUpdateUnit();
 
-    stockUpdateExpiryField();
+    const item = stockCatalog.find(row => String(row.id) === select.value);
+    stockEditState.expiryFields = createExpiryFields(byId("stock-date-fields"), lot, item, null, byId("stock-purchased"));
 
     byId("stock-dialog").showModal();
 }
@@ -1175,19 +1082,6 @@ async function stockSubmit(event) {
 
         } else {
 
-            const expiryMode =
-                byId("stock-expiry-mode").value;
-
-            const expiry =
-                byId("stock-expiry").value;
-
-            if (expiryMode === "date" && !expiry) {
-
-                throw new Error(
-                    "期限を入力してください。"
-                );
-            }
-
             after = {
                 ...before,
                 id: before?.id || stockNewId(),
@@ -1205,12 +1099,7 @@ async function stockSubmit(event) {
                 purchased:
                     byId("stock-purchased").value,
 
-                expiry:
-                    expiryMode === "date"
-                        ? expiry
-                        : "",
-
-                expiryMode,
+                ...state.expiryFields.value(),
 
                 location:
                     byId("stock-location").value.trim(),
@@ -1375,6 +1264,7 @@ async function initStock() {
             byId("stock-filter").value = params.get("filter");
         }
         stockRender(params.get("category"));
+        initManagementHousehold();
         if (target) stockOpenManagement(target);
 
     } catch (error) {
@@ -1401,9 +1291,13 @@ document.addEventListener(
 
         stockSyncOwned();
         if (byId("stock-form")) {
-            byId("stock-item").addEventListener("change", stockUpdateUnit);
-            byId("stock-food-bundle").addEventListener("change", () => stockUpdateUnit({ preserveBundle: true }));
-            byId("stock-expiry-mode").addEventListener("change", stockUpdateExpiryField);
+            byId("stock-item").addEventListener("change", () => { stockUpdateUnit(); stockSuggestExpiry(); });
+            byId("stock-food-bundle").addEventListener("change", () => {
+                stockUpdateUnit({ preserveBundle: true });
+                stockSuggestExpiry();
+            });
+            byId("stock-purchased").addEventListener("change", () => stockEditState?.expiryFields?.syncPurchase());
+            byId("stock-name").addEventListener("input", stockSuggestExpiry);
             byId("stock-form").addEventListener("submit", stockSubmit);
             byId("stock-cancel").addEventListener("click", () => byId("stock-dialog").close());
         }

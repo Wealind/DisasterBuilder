@@ -1,107 +1,4 @@
 /* ========================================
-   自宅備蓄管理：上部集計
-======================================== */
-
-.stock-metrics {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: stretch;
-    background: #fff;
-    border: 1px solid #dce5da;
-    border-radius: 12px;
-    padding: 16px;
-    margin-bottom: 20px;
-}
-
-.stock-metric-title {
-    font-size: 14px;
-    font-weight: 500;
-    color: #697d70;
-    margin-bottom: 10px;
-}
-
-.stock-metric-preparation {
-    min-width: 0;
-    padding-right: 24px;
-    border-right: 1px solid #dce5da;
-}
-
-.stock-metric-expiry {
-    min-width: 0;
-    padding-left: 24px;
-}
-
-.stock-preparation-button {
-    display: block;
-    width: 100%;
-    padding: 0;
-    border: none;
-    background: transparent;
-    color: inherit;
-    text-align: left;
-    font: inherit;
-    cursor: pointer;
-}
-
-.stock-expiry-metrics {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    align-items: center;
-    gap: 8px;
-}
-
-.stock-expiry-metric {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 5px;
-    min-width: 0;
-    border: none;
-    border-radius: 7px;
-    background: transparent;
-    padding: 3px 4px;
-    font: inherit;
-    cursor: pointer;
-}
-
-.stock-expiry-metric:hover {
-    background: #f3f6f0;
-}
-
-.stock-expiry-metric.is-active {
-    background: #e8efe5;
-}
-
-.stock-preparation-button.is-active .stock-progress {
-    outline: 2px solid #9bb8a5;
-    outline-offset: 3px;
-}
-
-.stock-expiry-label {
-    font-size: 13px;
-    color: #697d70;
-    white-space: nowrap;
-}
-
-.stock-expiry-value {
-    display: flex;
-    align-items: baseline;
-    justify-content: center;
-    gap: 3px;
-}
-
-.stock-expiry-value strong {
-    font-size: 24px;
-    font-weight: 600;
-}
-
-.stock-expiry-value span {
-    font-size: 13px;
-}
-
-
-/* ========================================
    ステータスカラー
 ======================================== */
 
@@ -243,6 +140,16 @@
     background: #f1ebdf;
     color: #65573b;
 }
+
+@media (max-width: 768px) {
+    .stock-category-list { --stock-group-padding: 8px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+    .stock-category-group { width: 100%; }
+    .stock-category-heading { margin-bottom: 7px; }
+    .stock-toolbar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px; }
+    .stock-toolbar select { width: 100%; min-width: 0; min-height: 42px; padding-inline: 7px; }
+    .stock-toolbar-actions { grid-column: 1 / -1; gap: 6px; }
+    .stock-toolbar-actions button { min-height: 42px; padding-inline: 9px; }
+}
 #stock-management .stock-lot { flex-wrap: wrap; }
 #stock-management .stock-lot-right { margin-left: auto; }
 .stock-lots {
@@ -368,6 +275,9 @@
     font-size: 21px;
 }
 
+.stock-extra-fields { margin-top: 12px; }
+.stock-extra-fields summary { cursor: pointer; color: var(--primary); }
+
 .stock-dialog label {
     display: block;
     margin: 13px 0 6px;
@@ -398,28 +308,6 @@
 ======================================== */
 
 @media (max-width: 768px) {
-
-    .stock-metrics {
-        grid-template-columns: 1fr;
-        padding: 14px;
-        gap: 14px;
-    }
-
-    .stock-metric-preparation {
-        padding-right: 0;
-        padding-bottom: 14px;
-        border-right: none;
-        border-bottom: 1px solid #dce5da;
-    }
-
-    .stock-metric-expiry {
-        padding-left: 0;
-    }
-
-    .stock-toolbar select {
-        flex: 1;
-        min-width: 120px;
-    }
 
     .stock-dialog {
         padding: 18px;

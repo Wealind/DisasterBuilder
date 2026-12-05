@@ -41,7 +41,9 @@ class SelectionTests(unittest.TestCase):
 
     def test_retained_product_stays_even_when_variation_is_filled(self):
         rows = [water("B000000001"), water("B000000002")]
-        report = select_products(rows, ["飲料水"], retain_asins=["B000000002"])
+        bulk = next(v for v in cli.VARIATIONS["飲料水"] if v.id == "water-500ml-bulk")
+        report = select_products(rows, ["飲料水"], scope={"飲料水": (replace(bulk, target=1),)},
+                                 retain_asins=["B000000002"])
         self.assertEqual([row["asin"] for row in report["selected"]], ["B000000002"])
 
     def test_expansion_rejects_ambiguous_quantities_and_accessories(self):
@@ -163,19 +165,19 @@ class SelectionTests(unittest.TestCase):
             water("B000000003", "保存水 5年保存 2L×6本"),
         ]
         result = select_products(rows, ["飲料水"])
-        self.assertEqual([row["asin"] for row in result["selected"]], ["B000000001", "B000000003"])
+        self.assertEqual([row["asin"] for row in result["selected"]], ["B000000001", "B000000002", "B000000003"])
         self.assertEqual(set(result["selected"][0]["variations"]), {"長期保存タイプ", "500ml・大容量セット"})
         self.assertIn("500ml・少量セット", result["summary"]["飲料水"]["missing"])
         rows[0]["price"], rows[1]["price"] = rows[1]["price"], rows[0]["price"]
         self.assertEqual(
             [row["asin"] for row in select_products(rows, ["飲料水"])["selected"]],
-            ["B000000001", "B000000003"],
+            ["B000000001", "B000000002", "B000000003"],
         )
 
     def test_equal_candidates_use_stable_asin_order(self):
         rows = [water("B000000001"), water("B000000002", price=1)]
         report = select_products(rows, ["飲料水"])
-        self.assertEqual([row["asin"] for row in report["selected"]], ["B000000001"])
+        self.assertEqual([row["asin"] for row in report["selected"]], ["B000000001", "B000000002"])
         reversed_report = select_products(rows[::-1], ["飲料水"])
         self.assertEqual(report["selected"], reversed_report["selected"])
 
@@ -299,7 +301,7 @@ class SelectionTests(unittest.TestCase):
                     register.reset_mock()
 
                     definitions = cli.VARIATIONS["飲料水"]
-                    with patch.dict(cli.VARIATIONS, {"飲料水": (replace(definitions[0], target=2), *definitions[1:])}):
+                    with patch.dict(cli.VARIATIONS, {"飲料水": (replace(definitions[0], target=definitions[0].target + 1), *definitions[1:])}):
                         self.assertEqual(main(), 1)
                     register.assert_not_called()
 

@@ -243,8 +243,7 @@ class VariationCollectionTests(unittest.TestCase):
         rows = load_products([raw_path, previous_path])
         self.assertEqual(len(rows), 142)
         self.assertTrue(all(row["observed_at"] is None and row["price_observed_at"] is None for row in rows))
-        report = plan_selection(rows, list(VARIATIONS), VARIATIONS)
-        self.assertEqual(
-            [(r["asin"], r["quantity"], r["unit"]) for r in report["selected"] if r["item"] == "飲料水"],
-            [(r["asin"], r["quantity"], r["unit"]) for r in previous["selected"] if r["item"] == "飲料水"],
-        )
+        previous_water = {(r["asin"], r["quantity"], r["unit"]) for r in previous["selected"] if r["item"] == "飲料水"}
+        report = plan_selection(rows, list(VARIATIONS), VARIATIONS, retain_asins={asin for asin, _, _ in previous_water})
+        selected_water = {(r["asin"], r["quantity"], r["unit"]) for r in report["selected"] if r["item"] == "飲料水"}
+        self.assertLess(previous_water, selected_water)

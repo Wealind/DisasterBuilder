@@ -1,62 +1,56 @@
 {% extends "layout.html" %}
-
-{% block title %}
-期限・点検管理 | Disaster Builder
-{% endblock %}
-
+{% block title %}期限管理 | Disaster Builder{% endblock %}
 {% block content %}
-
 <div class="page-heading">
-
-    <h1>期限・点検管理</h1>
-
-    <p>
-        賞味期限・使用期限・交換時期・定期点検を管理します。
-    </p>
-
+    <h1>期限管理</h1>
+    <p>自宅備蓄とリュックの登録商品を、ロットごとに確認できます。</p>
 </div>
 
-<div class="metric-grid">
-
-    {% for label in [
-        "期限切れ",
-        "30日以内",
-        "90日以内",
-        "点検対象"
-    ] %}
-
-        <div class="metric-card">
-
-            <div class="metric-label">
-                {{ label }}
-            </div>
-
-            <div class="metric-value">-</div>
-
+<div class="expiry-panel">
+    <div id="expiry-counts" class="expiry-counts" aria-label="期限状態別の件数"></div>
+    <div class="expiry-toolbar">
+        <div class="expiry-controls">
+            <select id="expiry-location" aria-label="保管先"><option value="">すべての保管先</option></select>
+            <select id="expiry-category" aria-label="カテゴリ"><option value="">すべてのカテゴリ</option></select>
+            <select id="expiry-status" aria-label="期限状態">
+                <option value="">すべての期限状態</option>
+                <option value="expired">期限切れ</option>
+                <option value="soon">期限間近</option>
+                <option value="valid">期限に余裕あり</option>
+                <option value="unknown">期限未確認</option>
+            </select>
+            <label class="expiry-period">表示期間
+                <select id="expiry-period" aria-label="表示期間">
+                    <option value="all">全期間</option>
+                    <option value="1">1年</option>
+                    <option value="3">3年</option>
+                    <option value="5">5年</option>
+                </select>
+            </label>
         </div>
-
-    {% endfor %}
-
-</div>
-
-<div class="card">
-
-    <h2>対応スケジュール</h2>
-
-    <div class="empty-state">
-
-        <div class="empty-icon"
-             data-icon="calendar"></div>
-
-        <h3>期限・点検管理は準備中です</h3>
-
-        <p>
-            購入日や賞味期限の登録後に、<br>
-            対応が必要な用品を自動表示します。
-        </p>
-
+        <div class="expiry-sort" role="group" aria-label="表示順">
+            {% for key, label in [('expiry', '期限順'), ('category', 'カテゴリ順'), ('location', '保管先順'), ('purchased', '購入日順')] %}
+            <button type="button" data-expiry-sort="{{ key }}" aria-pressed="false">{{ label }}</button>
+            {% endfor %}
+        </div>
     </div>
-
 </div>
 
+<p id="page-error" class="error" role="alert"></p>
+<section class="expiry-panel expiry-chart" aria-label="期限タイムライン">
+    <div class="expiry-grid expiry-heading" id="expiry-heading" hidden>
+        <span>画像</span><span>商品名</span><span>数量</span><span>保管先</span>
+        <div class="expiry-axis-cell">
+            <span>タイムライン <small class="expiry-today-label">赤線＝今日</small></span>
+            <div id="expiry-axis" class="expiry-axis"></div>
+        </div>
+        <span>期限</span><span>残り期間</span>
+    </div>
+    <div id="expiry-rows"><p class="expiry-empty">読み込み中...</p></div>
+</section>
+
+<details class="expiry-panel expiry-unknown" id="expiry-unknown" hidden>
+    <summary id="expiry-unknown-title">期限未確認</summary>
+    <div id="expiry-unknown-rows"></div>
+</details>
 {% endblock %}

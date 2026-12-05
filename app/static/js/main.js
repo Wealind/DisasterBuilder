@@ -449,7 +449,6 @@ function summarizeCarryLots(bags) {
     const items = new Map();
     const today = carryInventoryDate();
     for (const bag of bags) {
-        if (bag.isPreview) continue;
         for (const lot of bag.lots || []) {
             const quantity = Number(lot.quantity);
             if (!Number.isFinite(quantity) || quantity <= 0) continue;
@@ -469,7 +468,7 @@ function summarizeCarryLots(bags) {
 }
 
 function backpackLimits(bags) {
-    const registered = (bags ?? []).filter(bag => !bag.isPreview);
+    const registered = bags ?? [];
     const sum = field => roundCarryQuantity(registered.reduce((total, bag) => {
         const value = Number(bag[field]);
         return total + (Number.isFinite(value) && value > 0 ? value : 0);
@@ -488,7 +487,7 @@ function carryOwnership(inventory) {
         const unassigned = Math.max(0, roundCarryQuantity((legacy[id] ?? 0) - deduction));
         owned[id] = roundCarryQuantity(unassigned + (lots?.valid ?? 0));
     }
-    return { owned, registeredBackpacks: bags.filter(bag => !bag.isPreview).length };
+    return { owned, registeredBackpacks: bags.length };
 }
 
 const MANAGED_ITEMS_KEY = "disaster_builder_managed_items_v1";
@@ -500,7 +499,7 @@ function detailedOwnership(home, bags) {
     const records = loadObject(STOCK_LOT_DETAILS_KEY);
     const result = {};
     const today = new Date().toLocaleDateString("sv-SE");
-    for (const [scope, lots] of [["home", home], ["go", (bags ?? []).filter(bag => !bag.isPreview).flatMap(bag => bag.lots || [])]]) {
+    for (const [scope, lots] of [["home", home], ["go", (bags ?? []).flatMap(bag => bag.lots || [])]]) {
         for (const lot of lots) {
             result[lot.itemId] ??= {};
             const row = result[lot.itemId][scope] ??= { has_stock: true, portable: 0, verified: 0, specs: {} };
@@ -593,21 +592,52 @@ function openManagedStockPicker(items, scope, category, refresh) {
     dialog.showModal();
 }
 
-function preparationItems(items, scope) {
-    return items.filter(item => !item.supplemental && Number(item[`${scope}_required`]) > 0
-        && (item.basis
-            ? item[`${scope}_state`] === "active" && item[`${scope}_priority`] === "essential"
-            : !item.recommended_food));
+function createItemPriorityLabel(item, scope) {
+    const priority = item.basis ? item[`${scope}_priority`] : item.priority;
+    const status = item[`${scope}_state`] === "unset" ? "unset" : priority;
+    const label = { essential: "必須", recommended: "推奨", optional: "任意", unset: "必要性未確認" }[status] || "対象外";
+    const highlighted = status === "essential" && ESSENTIAL_HIGHLIGHTS.has(item.name);
+    return createElement("span", `stock-item-priority ${status || ""}${highlighted ? " is-highlighted" : ""}`, label);
 }
 
-function readinessNote(items, scope) {
-    const scopes = scope === "all" ? ["home", "go"] : [scope];
-    const entries = scopes.flatMap(key => items.map(item => [item, key]));
-    const recommended = entries.filter(([item, key]) => item[`${key}_priority`] === "recommended" && item[`${key}_state`] === "active");
-    const complete = recommended.filter(([item, key]) => item[`${key}_shortage`] === 0).length;
-    const unset = entries.filter(([item, key]) => item[`${key}_state`] === "unset").length;
-    return `推奨 ${complete} / ${recommended.length}${unset ? `・必要性未確認 ${unset}件` : ""}`;
+function preparationItems(items, scope, priority = "essential") {
+    return items.filter(item => !item.supplemental && Number(item[`${scope}_required`]) > 0
+        && (item.basis
+            ? item[`${scope}_state`] === "active" && item[`${scope}_priority`] === priority
+            : !item.recommended_food && (item.priority || "recommended") === priority));
 }
+
+function matchesExpiryFilter(status, filter) {
+    return status === filter || (filter === "unknown" && status === "legacy");
+}
+
+function renderManagementSummary(items, lots, lotStatus) {
+    const essential = new Set();
+    for (const scope of ["home", "go"]) {
+        for (const priority of ["essential", "recommended"]) {
+            const targets = preparationItems(items, scope, priority);
+            const completed = targets.filter(item => Number(item[`${scope}_shortage`]) <= 0).length;
+            const rate = targets.length ? Math.round(completed / targets.length * 100) : 0;
+            const prefix = `${scope}-${priority}`;
+            setText(`${prefix}-completed`, completed);
+            setText(`${prefix}-required`, ` / ${targets.length}種類`);
+            const progress = byId(`${prefix}-progress`);
+            progress.setAttribute("aria-valuenow", String(rate));
+            progress.firstElementChild.style.width = `${rate}%`;
+            if (priority === "essential") targets.forEach(item => essential.add(item));
+        }
+    }
+    const completed = [...essential].filter(item => Number(item.shortage) <= 0).length;
+    const rate = essential.size ? Math.round(completed / essential.size * 100) : 0;
+    setText("overall-rate", `${rate}%`);
+    byId("readiness-ring").style.setProperty("--rate", `${rate}%`);
+    const states = lots.map(lotStatus);
+    for (const filter of ["expired", "soon", "unknown"]) {
+        setText(`management-expiry-${filter}`, states.filter(state => matchesExpiryFilter(state, filter)).length);
+    }
+}
+
+const ESSENTIAL_HIGHLIGHTS = new Set(["飲料水", "主食", "携帯トイレ"]);
 
 function createStockRuleDetails(item, scope, lots, refresh) {
     const panel = createElement("details", "bp-management-products");
@@ -836,106 +866,6 @@ function renderPrice(prefix, result) {
 // ダッシュボード
 // ========================================
 
-function renderPreparationRate(items, type) {
-
-    const targets = items.filter(
-        item =>
-            Number(item[`${type}_required`]) > 0
-    );
-
-    const completed = targets.filter(
-        item =>
-            Number(item[`${type}_shortage`]) === 0
-    ).length;
-
-    const rate = targets.length
-        ? Math.round(
-            completed / targets.length * 100
-        )
-        : 0;
-
-    setText(
-        `${type}-rate`,
-        targets.length
-            ? `${rate}%`
-            : "対象なし"
-    );
-
-    setText(
-        `${type}-detail`,
-        `${completed} / ${targets.length}種類 準備完了`
-    );
-
-    setProgress(`${type}-progress`, rate);
-}
-
-// ========================================
-// モバイルメニュー
-// ========================================
-
-function initMobileMenu() {
-
-    const menu = byId("mobile-menu");
-    const sidebar = byId("sidebar");
-    const overlay = byId("sidebar-overlay");
-
-    if (!menu || !sidebar || !overlay) {
-        return;
-    }
-
-    function setOpen(open) {
-
-        sidebar.classList.toggle(
-            "open",
-            open
-        );
-
-        overlay.hidden = !open;
-
-        menu.setAttribute(
-            "aria-expanded",
-            String(open)
-        );
-    }
-
-    menu.addEventListener(
-        "click",
-        () => {
-
-            setOpen(
-                !sidebar.classList.contains("open")
-            );
-        }
-    );
-
-    overlay.addEventListener(
-        "click",
-        () => setOpen(false)
-    );
-
-    document.addEventListener(
-        "keydown",
-        event => {
-
-            if (event.key === "Escape") {
-                setOpen(false);
-            }
-        }
-    );
-
-    window.matchMedia("(min-width: 769px)")
-        .addEventListener(
-            "change",
-            event => {
-
-                if (event.matches) {
-                    setOpen(false);
-                }
-            }
-        );
-}
-
-
 // ========================================
 // 初期化
 // ========================================
@@ -945,8 +875,6 @@ document.addEventListener(
     () => {
 
         renderIcons();
-
-        initMobileMenu();
 
         setText(
             "current-date",
@@ -966,14 +894,6 @@ document.addEventListener(
 
         if (byId("bp-lot-form")) initBackpack();
         switch (page) {
-            case "history":
-                renderFoodHistory();
-                break;
-
-            case "dashboard":
-                initDashboard();
-                break;
-
             case "shopping":
                 initShopping();
                 break;
@@ -1435,84 +1355,8 @@ function createDesignProgress(rate) {
 }
 
 
-function getItemPreparationRate(item) {
-
-    if (Number(item.quantity) <= 0) {
-        return 100;
-    }
-
-    return Math.max(
-        0,
-        Math.min(
-            100,
-            (
-                Number(item.quantity) -
-                Number(item.shortage)
-            ) / Number(item.quantity) * 100
-        )
-    );
-}
-
-
-function renderOverallReadinessV2(items) {
-
-    const total = items.length;
-
-    const completed = items.filter(
-        item => Number(item.shortage) <= 0
-    ).length;
-
-    const rate = total
-        ? Math.round(completed / total * 100)
-        : 0;
-
-    setText(
-        "overall-rate",
-        total ? `${rate}%` : "-"
-    );
-
-    setText(
-        "overall-detail",
-        `${total}種類のうち${completed}種類を準備できています。`
-    );
-
-    const ring = byId("readiness-ring");
-
-    ring.style.setProperty(
-        "--rate",
-        `${rate}%`
-    );
-}
-
-
-// ========================================
-// 優先用品カード
-// ========================================
-
-const DASHBOARD_ESSENTIALS = ["飲料水", "主食", "携帯トイレ"];
-const DASHBOARD_PRIORITIES = new Map([
-    ["懐中電灯", "停電対策"],
-    ["モバイルバッテリー", "通信手段の確保"],
-    ["携帯ラジオ", "災害情報の収集"],
-    ["救急セット", "けがへの備え"],
-    ["カセットコンロ", "調理手段の確保"],
-    ["LEDランタン", "室内の照明"],
-    ["乾電池", "予備電源"],
-    ["ウェットティッシュ", "断水・衛生対策"],
-    ["防災リュック", "緊急避難"],
-    ["アルミブランケット", "体温の維持"],
-    ["常備薬・処方薬", "健康管理"],
-    ["トイレットペーパー", "生活必需品"]
-]);
-
-const DASHBOARD_GROUPS = {
-    infant: "乳幼児の備え",
-    senior: "高齢者・介護の備え",
-    pet: "ペットの備え"
-};
-
-function dashboardSupplyImage(item, featured) {
-    const visual = createElement("div", "dashboard-supply-image");
+function supplyImage(item) {
+    const visual = createElement("div", "supply-image");
     const fallback = () => {
         const design = getCategoryDesign(item.category);
         visual.dataset.category = design.key;
@@ -1523,7 +1367,7 @@ function dashboardSupplyImage(item, featured) {
     if (filename) {
         const image = createElement("img");
         image.alt = "";
-        image.width = featured ? 64 : 40;
+        image.width = 40;
         image.height = image.width;
         image.src = `/static/images/items/${filename}`;
         image.addEventListener("error", fallback, { once: true });
@@ -1535,194 +1379,8 @@ function dashboardSupplyImage(item, featured) {
     return visual;
 }
 
-function dashboardSupplyCard(item, scope, featured) {
-    const card = createElement(featured ? "article" : "a", "priority-card");
-    card.dataset.item = item.name === "主食" ? "非常食" : item.name;
-    const canChoose = item.shortage > 0 && item.product_options?.some(product => product.selectable);
-    const href = shoppingUrl({ view: "all", storage: scope, item: item.id });
-    const leadToItem = link => {
-        link.href = href;
-        link.addEventListener("click", event => {
-            if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-            event.preventDefault();
-            openPurchasePlanForItem(item.id, scope);
-        });
-    };
-
-    const body = createElement("div", "priority-card-body");
-    const heading = createElement("div", "priority-card-heading");
-    const title = createElement("div");
-    title.appendChild(createElement("h3", "", item.name === "主食" ? "非常食" : item.name));
-    if (!featured) {
-        const purpose = DASHBOARD_PRIORITIES.get(item.name) || DASHBOARD_GROUPS[item.condition_type];
-        title.appendChild(createElement("p", "priority-purpose", purpose));
-    }
-    heading.append(dashboardSupplyImage(item, featured), title);
-    body.appendChild(heading);
-
-    const complete = item.shortage <= 0;
-    const status = createElement("div", `priority-status ${complete ? "text-success" : "text-shortage"}`,
-        complete ? "準備完了" : `あと${format(item.shortage)}${item.unit}`);
-    const ratio = createElement("span", "priority-ratio",
-        `${format(item.owned)} / ${format(item.quantity)}${item.unit}`);
-    ratio.setAttribute("aria-label", `所有${format(item.owned)}${item.unit}、必要${format(item.quantity)}${item.unit}`);
-    const footer = createElement("div", "priority-card-footer");
-    footer.appendChild(ratio);
-
-    if (featured) {
-        const amounts = createElement("div", "priority-card-footer");
-        amounts.append(status, createElement("div", "priority-required", `必要 ${format(item.quantity)}${item.unit}`));
-        const progress = createDesignProgress(getItemPreparationRate(item));
-        progress.setAttribute("aria-label", `${item.name}の準備率`);
-        const link = createElement("a", "button button-outline",
-            canChoose ? "用品を確認・商品を選ぶ" : "用品を確認する"
-        );
-        leadToItem(link);
-        link.setAttribute("aria-label", `${item.name}の${link.textContent}`);
-        footer.appendChild(link);
-        body.append(amounts, progress, footer);
-    } else {
-        leadToItem(card);
-        footer.appendChild(status);
-        body.appendChild(footer);
-    }
-
-    if (featured) card.addEventListener("click", event => {
-        if (event.target.closest("a, button") || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-        openPurchasePlanForItem(item.id, scope);
-    });
-    card.appendChild(body);
-    return card;
-}
-
-function renderDashboardSupplies(items, scope) {
-    const scoped = scope === "all" ? items : items.map(item => ({
-        ...item,
-        quantity: item[`${scope}_required`],
-        owned: item[`${scope}_owned`],
-        shortage: item[`${scope}_shortage`]
-    }));
-    const required = scoped.filter(item => item.quantity > 0);
-    const byName = new Map(required.map(item => [item.name, item]));
-    const essentials = DASHBOARD_ESSENTIALS.map(name => byName.get(name)).filter(Boolean);
-    const priorityRank = { essential: 0, recommended: 1, optional: 2 };
-    const personal = required.filter(item => Object.hasOwn(DASHBOARD_GROUPS, item.condition_type))
-        .sort((a, b) => (priorityRank[a.priority] ?? 3) - (priorityRank[b.priority] ?? 3));
-    const general = [...DASHBOARD_PRIORITIES.keys()].map(name => byName.get(name)).filter(Boolean);
-    const other = [...new Set([...personal, ...general])].slice(0, DASHBOARD_PRIORITIES.size);
-
-    for (const [id, list, featured] of [
-        ["priority-items", essentials, true],
-        ["other-priority-items", other, false]
-    ]) {
-        const cards = list.map(item => dashboardSupplyCard(item, scope, featured));
-        byId(id).replaceChildren(...(cards.length ? cards : [createElement("p", "muted", "この表示対象に該当する用品はありません。")]));
-    }
-    byId("all-supplies-link").href = shoppingUrl({ view: "all", storage: scope });
-}
-
-// ========================================
-// カテゴリ別準備状況
-// ========================================
-
-function renderCategoryProgress(items) {
-
-    const container = byId("category-progress");
-
-    container.replaceChildren();
-
-    const categories = new Map();
-
-    items.forEach(item => {
-
-        if (!categories.has(item.category)) {
-
-            categories.set(
-                item.category,
-                {
-                    total: 0,
-                    completed: 0
-                }
-            );
-        }
-
-        const category = categories.get(item.category);
-
-        category.total++;
-
-        if (Number(item.shortage) <= 0) {
-
-            category.completed++;
-        }
-    });
-
-    categories.forEach((category, name) => {
-
-        const design = getCategoryDesign(name);
-
-        const rate = Math.round(
-            category.completed / category.total * 100
-        );
-
-        const card = createElement(
-            "a",
-            "dashboard-category-card"
-        );
-
-        card.dataset.category = design.key;
-
-        card.href = shoppingUrl({ view: "all", category: name });
-
-        card.append(
-
-            createDesignIcon(
-                design.icon,
-                "category-icon"
-            ),
-
-            createElement(
-                "div",
-                "dashboard-category-name",
-                name
-            ),
-
-            createElement(
-                "div",
-                "dashboard-category-count",
-                `${category.completed} / ` +
-                `${category.total}種類 準備完了`
-            ),
-
-            createDesignProgress(rate)
-        );
-
-        container.appendChild(card);
-    });
-}
-
-
-// ========================================
-// ダッシュボード初期化
-// ========================================
-
-let dashboardItems = [];
-
-function renderDashboardCalculation(items) {
-    dashboardItems = items;
-    setText("dashboard-readiness-note", readinessNote(items, "all"));
-    const home = preparationItems(items, "home");
-    const go = preparationItems(items, "go");
-    const readiness = [...new Set([...home, ...go])];
-    renderOverallReadinessV2(readiness);
-    renderPreparationRate(home, "home");
-    renderPreparationRate(go, "go");
-    renderCategoryProgress(readiness);
-    const scope = document.querySelector('[data-dashboard-storage][aria-pressed="true"]')?.dataset.dashboardStorage || "all";
-    renderDashboardSupplies(items.filter(item => item.quantity > 0), scope);
-}
-
-async function initDashboard() {
-    const form = byId("dashboard-household");
+function initManagementHousehold() {
+    const form = byId("management-household");
     const toggle = byId("household-toggle");
     const inputs = [...form.querySelectorAll("select")];
     let calculationVersion = 0;
@@ -1737,8 +1395,7 @@ async function initDashboard() {
     async function recalculate() {
         const version = ++calculationVersion;
         try {
-            const result = await fetchCalculation();
-            if (version === calculationVersion) renderDashboardCalculation(result.items);
+            await refreshItemDetailsPage();
         } catch (error) {
             if (version === calculationVersion) showError(error.message);
         }
@@ -1778,14 +1435,6 @@ async function initDashboard() {
     window.addEventListener("pageshow", event => {
         if (event.persisted) window.location.reload();
     });
-    document.querySelectorAll("[data-dashboard-storage]").forEach(button => {
-        button.addEventListener("click", () => {
-            document.querySelectorAll("[data-dashboard-storage]").forEach(filter =>
-                filter.setAttribute("aria-pressed", String(filter === button)));
-            renderDashboardSupplies(dashboardItems.filter(item => item.quantity > 0), button.dataset.dashboardStorage);
-        });
-    });
-    await recalculate();
 }
 
 // ========================================
@@ -1951,31 +1600,34 @@ function resetUnclassifiedFood(legacyId) {
     saveObject(FOOD_MIGRATION_KEY, { completed: true, legacyId, resetUnclassified: true });
 }
 
-async function renderFoodHistory() {
-    try {
-        const result = await fetchCalculation();
-        const foods = new Map(result.items.filter(item => item.category === "非常食").map(item => [String(item.id), item.name]));
-        const entries = [
-            ...stockData.history,
-            ...(loadBackpackInventory().bags || []).flatMap(bag => bag.history || [])
-        ].filter(entry => foods.has(String(entry.itemId)));
-        const container = byId("food-history");
-        if (!entries.length || !container) return;
-        container.hidden = false;
-        const list = createElement("ul");
-        for (const entry of entries.sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp)))) {
-            const label = foods.get(String(entry.itemId));
-            const details = entry.after || entry.before || entry;
-            const action = ({ add: "登録", edit: "編集", consume: "消費", discard: "廃棄", delete: "削除" })[entry.action] || entry.action;
-            list.appendChild(createElement("li", "", [String(entry.timestamp || "").slice(0, 10), label,
-                details.name || entry.productName, action,
-                entry.quantity != null ? format(entry.quantity) : entry.quantityChange != null ? format(entry.quantityChange) : ""
-            ].filter(Boolean).join(" · ")));
-        }
-        container.appendChild(list);
-    } catch (error) {
-        showError(error.message);
+function createItemHistory(item) {
+    const ids = new Set([String(item.id), ...stockSupplemental
+        .filter(row => row.supplements_item_id === item.id).map(row => String(row.id))]);
+    const entries = [
+        ...stockData.history.map(entry => ({ entry, place: "自宅備蓄" })),
+        ...(loadBackpackInventory().bags || []).flatMap(bag =>
+            (bag.history || []).map(entry => ({ entry, place: bag.name })))
+    ].filter(({ entry }) => ids.has(String(entry.itemId)));
+    const panel = createElement("details", "item-history");
+    panel.append(createElement("summary", "", `登録・消費履歴（${entries.length}件）`));
+    if (!entries.length) {
+        panel.append(createElement("p", "muted", "履歴はありません。"));
+        return panel;
     }
+    const list = createElement("ul");
+    const actions = { add: "登録", edit: "編集", consume: "消費", discard: "廃棄", delete: "削除" };
+    entries.sort((a, b) => String(b.entry.timestamp).localeCompare(String(a.entry.timestamp)));
+    for (const { entry, place } of entries) {
+        const details = entry.after || entry.before || entry;
+        const name = details.name || entry.productName;
+        const quantity = entry.quantity ?? entry.quantityChange;
+        list.append(createElement("li", "", [
+            String(entry.timestamp || "").slice(0, 10), place, actions[entry.action] || entry.action,
+            name, quantity == null ? "" : format(Math.abs(quantity))
+        ].filter(Boolean).join(" · ")));
+    }
+    panel.append(list);
+    return panel;
 }
 
 function getPurchasePlanCountsV3(item) {
@@ -2331,7 +1983,7 @@ function createPurchasePlanButton(item, scope, onSaved) {
 
 
     const button = createElement("button", "button button-outline");
-    const updateLabel = () => { button.textContent = hasPlan() ? "商品構成を変更" : "商品を選ぶ"; };
+    const updateLabel = () => { button.textContent = hasPlan() ? "商品構成を変更" : "商品を探す"; };
     button.type = "button";
     updateLabel();
     button.addEventListener("click", () => openPurchasePlanForItem(item.id, scope, async () => {
@@ -2350,12 +2002,14 @@ function syncDetailsInventory(result) {
     if (!byId("bp-items")) bpBags = loadBackpackInventory().bags || [];
 }
 
+let inventoryRefreshVersion = 0;
 async function refreshItemDetailsPage() {
+    const version = ++inventoryRefreshVersion;
     const result = await fetchCalculation();
+    if (version !== inventoryRefreshVersion) return;
     syncDetailsInventory(result);
     if (byId("stock-items")) stockRender();
     if (byId("bp-items")) bpRender();
-    if (byId("readiness-ring")) renderDashboardCalculation(result.items);
     const dialog = byId("product-plan-dialog");
     if (dialog?.open) {
         const item = result.items.find(row => String(row.id) === dialog.dataset.itemId);
@@ -2484,11 +2138,9 @@ function openArrivalDialog(item, product, scope, onSaved) {
     const purchased = createElement("input");
     purchased.type = "date";
     purchased.value = stockToday();
-    const expiryMode = createElement("select");
-    expiryMode.append(new Option("未確認", "unknown"), new Option("日付を指定", "date"), new Option("期限なし", "none"));
-    const expiry = createElement("input");
-    expiry.type = "date";
-    const expiryField = field("期限日", expiry);
+    const expiryContainer = createElement("div");
+    const expiryFields = createExpiryFields(expiryContainer, null, item, product, purchased);
+    purchased.addEventListener("change", () => expiryFields.syncPurchase());
     const location = createElement("input");
     const locationField = field("保管場所（任意）", location);
     const quantity = createElement("output");
@@ -2515,22 +2167,18 @@ function openArrivalDialog(item, product, scope, onSaved) {
             ? components.map(([, part]) => `${part.item} ${format(count * part.quantity)}${part.item === "主食" ? "食" : "食分"}`).join(" ／ ")
             : `${format(count * product.quantity_per_package)}${item.unit}`;
         locationField.hidden = !home;
-        expiryField.hidden = expiryMode.value !== "date";
-        expiry.required = !expiryField.hidden;
     }
     packages.addEventListener("input", updateFields);
     destination.addEventListener("change", updateFields);
-    expiryMode.addEventListener("change", updateFields);
     form.append(title, heading, createElement("p", "muted", `購入予定 ${format(planned)}セット`),
         field("到着セット数", packages), field("備蓄登録数量", quantity),
-        field("登録先", destination), field("購入日", purchased), field("期限管理", expiryMode),
-        expiryField, locationField, errorText, actions);
+        field("登録先", destination), field("購入日", purchased), expiryContainer, locationField, errorText, actions);
 
     form.addEventListener("submit", async event => {
         event.preventDefault();
         if (submit.disabled) return;
-        const expiryDate = expiryMode.value === "date" ? expiry.value : "";
-        if (purchased.value && expiryDate && expiryDate < purchased.value) {
+        const expiry = expiryFields.value();
+        if (purchased.value && expiry.expiry && expiry.expiry < purchased.value) {
             errorText.textContent = "期限日が購入日より前になっています。";
             return;
         }
@@ -2538,8 +2186,8 @@ function openArrivalDialog(item, product, scope, onSaved) {
         const now = new Date().toISOString();
         const arrival = { product, item, packages: Number(packages.value) };
         const lots = receivedProductLots({
-            id: stockNewId(), name: product.name, purchased: purchased.value, expiry: expiryDate,
-            expiryMode: expiryMode.value, createdAt: now, updatedAt: now,
+            id: stockNewId(), name: product.name, purchased: purchased.value, ...expiry,
+            createdAt: now, updatedAt: now,
             ...(home ? { location: location.value.trim() } : {
                 unit: item.go_unit || item.unit, unitWeightKg: null, unitVolumeL: null, source: "new"
             })
@@ -2646,12 +2294,13 @@ function openProductPlanDialogV3(item, scope = "all", onSaved, initialTab = "pur
     const title = createElement("h2", "", item.name);
     const priority = { essential: "必須", recommended: "推奨", optional: "任意" }[
         scope === "go" ? item.go_priority : item.home_priority || item.go_priority];
-    if (priority) title.append(createElement("span", "item-detail-priority", priority));
+    if (priority) title.append(createElement("span",
+        `item-detail-priority${priority === "必須" && ESSENTIAL_HIGHLIGHTS.has(item.name) ? " is-highlighted" : ""}`, priority));
     title.id = "product-plan-title";
     header.append(title, closeButton);
 
     const overview = createElement("div", "item-detail-overview");
-    const image = dashboardSupplyImage(item, false);
+    const image = supplyImage(item);
     const coverage = createElement("div");
     overview.append(image, coverage);
     const tabs = createElement("div", "dashboard-filters item-detail-tabs");
@@ -2667,18 +2316,17 @@ function openProductPlanDialogV3(item, scope = "all", onSaved, initialTab = "pur
     const target = createElement("select");
     target.setAttribute("aria-label", "登録先");
     let activeTarget = scope === "go"
-        ? bpBags.find(bag => bag.id === bpSelectedBag && !bag.isPreview)?.id || bpBags.find(bag => !bag.isPreview)?.id || ""
+        ? bpBags.find(bag => bag.id === bpSelectedBag)?.id || bpBags[0]?.id || ""
         : "home";
 
     function renderOwned() {
-        const registered = bpBags.filter(bag => !bag.isPreview);
+        const registered = bpBags;
         target.replaceChildren(new Option("自宅備蓄", "home"),
             ...registered.map(bag => new Option(bag.name, bag.id)));
         if (!activeTarget && registered.some(bag => bag.id === bpSelectedBag)) activeTarget = bpSelectedBag;
         if (!activeTarget) target.prepend(new Option("登録先を選択", ""));
         target.value = activeTarget;
         ownedContents.replaceChildren();
-        addBag.hidden = activeTarget === "home";
         if (activeTarget === "home") {
             stockMigrate(stockCatalog.filter(row => row.id === item.id));
             stockRenderManagement({ ...item, unit: item.home_unit || item.unit }, ownedContents);
@@ -2693,13 +2341,11 @@ function openProductPlanDialogV3(item, scope = "all", onSaved, initialTab = "pur
         activeTarget = target.value;
         renderOwned();
     });
-    const addBag = createElement("button", "button button-outline", "＋ リュック追加");
-    addBag.type = "button";
-    addBag.addEventListener("click", () => bpOpenBagDialog("add"));
-    targets.append(target, addBag);
+    targets.append(target);
     const ownedQuantities = createElement("div", "purchase-inventory-scopes");
     overview.append(ownedQuantities);
-    ownedPanel.append(targets, ownedContents);
+    let itemHistory = createItemHistory(item);
+    ownedPanel.append(targets, ownedContents, itemHistory);
 
     const body = createElement(
         "div",
@@ -2770,16 +2416,9 @@ function openProductPlanDialogV3(item, scope = "all", onSaved, initialTab = "pur
         errorText
     );
 
-    layout.append(
-
-        header,
-        overview,
-        tabs,
-        ownedPanel,
-        body,
-
-        summaryContainer
-    );
+    const scrollContent = createElement("div", "product-plan-scroll");
+    scrollContent.append(overview, tabs, ownedPanel, body);
+    layout.append(header, scrollContent, summaryContainer);
 
     dialog.appendChild(layout);
 
@@ -2911,6 +2550,7 @@ function openProductPlanDialogV3(item, scope = "all", onSaved, initialTab = "pur
             createElement("div", "plan-option-name", product.name),
             createElement("div", "plan-option-price", yen(product.price))
         );
+        titleRow.firstElementChild.title = product.name;
         const specRow = createElement("div", "plan-option-spec-row");
         specRow.append(
             createElement("div", "plan-option-description", product.food_components && !product.quantity_per_package
@@ -2921,6 +2561,11 @@ function openProductPlanDialogV3(item, scope = "all", onSaved, initialTab = "pur
                 spec => createElement("div", "plan-option-description", spec)
             )
         );
+        if (product.shelf_life_months) {
+            const estimate = expiryMonthAfter(stockToday(), product.shelf_life_months).replace("-", "/");
+            specRow.append(createElement("div", "plan-option-description",
+                `保存期間 ${expiryMonthsLabel(product.shelf_life_months)} ／ 期限 ${estimate}（今月を基準とした推定）`));
+        }
         info.append(titleRow, specRow);
 
         heading.append(
@@ -3151,6 +2796,10 @@ function openProductPlanDialogV3(item, scope = "all", onSaved, initialTab = "pur
         item = updated;
         counts = getPurchasePlanCountsV3(item);
         updateAllOptions();
+        const updatedHistory = createItemHistory(item);
+        updatedHistory.open = itemHistory.open;
+        itemHistory.replaceWith(updatedHistory);
+        itemHistory = updatedHistory;
         if (!ownedPanel.hidden) renderOwned();
     };
     dialog.dataset.itemId = item.id;
@@ -3169,6 +2818,11 @@ function openProductPlanDialogV3(item, scope = "all", onSaved, initialTab = "pur
 // ========================================
 
 async function initShopping() {
+    const filterPanel = byId("shopping-filter-panel");
+    const phone = window.matchMedia("(max-width: 768px)");
+    const updateFilterPanel = () => { filterPanel.open = !phone.matches; };
+    updateFilterPanel();
+    phone.addEventListener("change", updateFilterPanel);
     const params = new URLSearchParams(location.search);
     const scope = byId("shopping-scope");
     const view = byId("shopping-view");
@@ -3187,6 +2841,9 @@ async function initShopping() {
             if (version !== renderVersion) return;
             syncDetailsInventory(result);
             const plans = result.items.map(item => item.purchase_plan);
+            const packages = plans.flatMap(plan => plan.products).reduce((sum, product) =>
+                sum + (product.shared_charge ? 0 : product.packages), 0);
+            setText("shopping-count", `${format(packages)}点`);
             renderPrice("shopping", {
                 known_total_price: plans.reduce((sum, plan) => sum + plan.knownTotal, 0),
                 has_unpriced_items: plans.some(plan => plan.hasUnknownPrice),
@@ -3198,23 +2855,22 @@ async function initShopping() {
             category.replaceChildren(new Option("すべてのカテゴリ", "all"),
                 ...categories.map(name => new Option(name, name)));
             category.value = categories.includes(selectedCategory) ? selectedCategory : "all";
-            const rows = result.items.filter(item => {
+            const rows = result.items.filter(item => category.value === "all" || item.category === category.value);
+            const unselected = rows.filter(item => {
+                if (item.purchase_plan.products.length) return false;
                 const required = scope.value === "all" ? item.quantity : item[`${scope.value}_required`];
-                const shortage = scope.value === "all" ? item.shortage : item[`${scope.value}_shortage`];
-                const planned = item.purchase_plan.products.length > 0;
-                const matchesView = {
-                    all: true,
-                    shopping: shortage > 0 || planned,
-                    selected: planned,
-                    short: shortage > 0
-                };
-                return (required > 0 || planned) && (category.value === "all" || item.category === category.value) && matchesView[view.value];
+                return view.value === "all" ? required > 0 : shoppingShortage(item, scope.value) > 0;
             });
-            const container = byId("shopping-items");
-            if (view.value === "shopping") rows.sort((a, b) =>
-                Number(b.purchase_plan.products.length > 0) - Number(a.purchase_plan.products.length > 0));
-            container.replaceChildren(...rows.map(item => shoppingPlanCard(item, scope.value, () => render(item.id))));
-            if (!rows.length) container.appendChild(createElement("p", "muted", "該当する用品はありません。"));
+            const planned = rows.filter(item => item.purchase_plan.products.some(product => !product.shared_charge)
+                && (view.value !== "short" || shoppingShortage(item, scope.value) > 0));
+            byId("shopping-unselected-section").hidden = view.value === "selected";
+            setText("shopping-unselected-heading", view.value === "all" ? "商品を選んでいない用品" : "まだ商品を選んでいない不足用品");
+            byId("shopping-planned").replaceChildren(...(planned.length
+                ? planned.map(item => shoppingPlanCard(item, scope.value, () => render(item.id)))
+                : [createElement("p", "muted", "購入予定の商品はありません。")]));
+            byId("shopping-unselected").replaceChildren(...(unselected.length
+                ? unselected.map(item => shoppingUnselectedRow(item, scope.value, () => render(item.id)))
+                : [createElement("p", "muted", "該当する用品はありません。")]));
             if (focusId) byId(`shopping-item-${focusId}`)?.querySelector("button")?.focus();
         } catch (error) {
             showError(error.message);
@@ -3235,6 +2891,37 @@ async function initShopping() {
     }
 }
 
+function shoppingShortage(item, scope) {
+    return scope === "all" ? item.shortage : item[`${scope}_shortage`];
+}
+
+function shoppingItemQuantities(item) {
+    const { quantity, remaining } = item.purchase_plan;
+    const metrics = createElement("dl", "shopping-item-quantities");
+    metrics.setAttribute("aria-label", "家庭全体の数量");
+    for (const [label, value, style] of [
+        ["必要数量", item.quantity, ""],
+        ["所有数量", item.owned, ""],
+        ["購入予定数量", quantity, ""],
+        ["購入後の残り不足", remaining, remaining > 0 ? "text-shortage" : ""]
+    ]) {
+        const metric = createElement("div", style);
+        metric.append(createElement("dt", "", label), createElement("dd", "", `${format(value)}${item.unit}`));
+        metrics.append(metric);
+    }
+    return metrics;
+}
+
+function shoppingUnselectedRow(item, scope, onSaved) {
+    const row = createElement("div", "shopping-unselected-row");
+    row.id = `shopping-item-${item.id}`;
+    row.append(createElement("strong", "", item.name),
+        createElement("span", "", `不足 ${format(shoppingShortage(item, scope))}${item[`${scope}_unit`] || item.unit}`),
+        createPurchasePlanButton(item, scope, onSaved),
+        shoppingItemQuantities(item));
+    return row;
+}
+
 function shoppingPlanCard(item, scope, onSaved) {
     const plan = item.purchase_plan;
     const card = createElement("article", "shopping-plan-card");
@@ -3248,31 +2935,10 @@ function shoppingPlanCard(item, scope, onSaved) {
     heading.append(title);
     const edit = createPurchasePlanButton(item, scope, onSaved);
     if (edit) heading.appendChild(edit);
-    card.appendChild(heading);
+    card.append(heading, shoppingItemQuantities(item));
 
     if (plan.products.length && item.management?.home && !Object.values(item.management).some(entry => entry.managed)) {
         card.appendChild(createElement("p", "muted", "購入目標の集計対象外"));
-    }
-    const inventory = createElement("div", "purchase-inventory-scopes");
-    for (const [key, label, path] of [["home", "自宅備蓄", "/stock"], ["go", "非常持ち出し", "/backpack"]]) {
-        if (!item[`${key}_required`]) continue;
-        const line = createElement("div", scope === key ? "purchase-current-scope" : "");
-        const link = createElement("a", "", label);
-        link.href = key === "home" ? `${path}?item=${item.id}` : path;
-        line.append(link, document.createTextNode(
-            ` · 所有 ${format(item[`${key}_owned`])} / ${format(item[`${key}_required`])}${item[`${key}_unit`] || item.unit}`));
-        inventory.appendChild(line);
-    }
-    if (scope === "all") card.appendChild(inventory);
-    const [required, owned, shortage] = scope === "all" ? [item.quantity, item.owned, item.shortage]
-        : [item[`${scope}_required`], item[`${scope}_owned`], item[`${scope}_shortage`]];
-    const unit = item[`${scope}_unit`] || item.unit;
-    card.append(createElement("p", "shopping-plan-metrics", [
-        ["必要", required, unit], ["所有", owned, unit], ["不足", shortage, unit], ["購入予定", plan.quantity, item.unit]
-    ].map(([label, quantity, unit]) => `${label} ${format(quantity)}${unit}`).join(" · ")));
-    if (!plan.products.length) {
-        card.appendChild(createElement("p", "muted", item.product_options?.some(product => product.selectable) ? "商品未選択" : "購入候補の商品は未登録です。"));
-        return card;
     }
     for (const product of plan.products) {
         if (product.shared_charge) continue;
@@ -3316,9 +2982,6 @@ function shoppingPlanCard(item, scope, onSaved) {
         controls.append(label, remove, actions);
         row.append(controls);
         card.append(row);
-    }
-    if (plan.products.some(product => product.shared_charge)) {
-        card.append(createElement("p", "muted", "総合セットは主食の購入予定から変更できます。"));
     }
     return card;
 }

@@ -30,11 +30,11 @@ def _water_bulk(features):
 
 VARIATIONS = {
     "飲料水": (
-        Variation("water-long-life", "長期保存タイプ", "7年以上の保存期間", ("保存水 10年",), lambda f: f.get("保存年数", 0) >= 7, priority=_shelf_life),
+        Variation("water-long-life", "長期保存タイプ", "7年以上の保存期間", ("保存水 10年",), lambda f: f.get("保存年数", 0) >= 7, target=2, minimum=1, priority=_shelf_life),
         Variation("water-500ml-small", "500ml・少量セット", "500 mL、12本以下。持ち出しや補充", ("保存水 500ml 6本",), lambda f: f["一本あたりL"] == 0.5 and f["本数"] <= 12),
-        Variation("water-500ml-bulk", "500ml・大容量セット", "500 mL、13本以上。家族分の備蓄", ("保存水 500ml 24本",), lambda f: f["一本あたりL"] == 0.5 and f["本数"] > 12, priority=_water_bulk),
-        Variation("water-2l-small", "2L・少量セット", "2 L、6本以下。自宅備蓄の補充", ("保存水 2L 6本",), lambda f: f["一本あたりL"] == 2 and f["本数"] <= 6),
-        Variation("water-2l-bulk", "2L・大容量セット", "2 L、7本以上。まとめ備蓄", ("保存水 2L 12本",), lambda f: f["一本あたりL"] == 2 and f["本数"] > 6, priority=_water_bulk),
+        Variation("water-500ml-bulk", "500ml・大容量セット", "500 mL、13本以上。家族分の備蓄", ("保存水 500ml 24本",), lambda f: f["一本あたりL"] == 0.5 and f["本数"] > 12, target=3, minimum=1, priority=_water_bulk),
+        Variation("water-2l-small", "2L・少量セット", "2 L、6本以下。自宅備蓄の補充", ("保存水 2L 6本",), lambda f: f["一本あたりL"] == 2 and f["本数"] <= 6, target=5, minimum=1),
+        Variation("water-2l-bulk", "2L・大容量セット", "2 L、7本以上。まとめ備蓄", ("保存水 2L 12本",), lambda f: f["一本あたりL"] == 2 and f["本数"] > 6, target=3, minimum=1, priority=_water_bulk),
         Variation("water-car", "車載用パウチ", "車内保管用途とパウチ容器の明記", ("車載用 保存水",), lambda f: f.get("車内保管") and f.get("パウチ")),
     ),
     "非常食": (

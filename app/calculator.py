@@ -1,7 +1,10 @@
+import json
 import math
 import re
+from functools import lru_cache
+from pathlib import Path
 
-from app.stock_master import (BY_NAME, EXTERNAL, GO_HOUSEHOLD_ITEMS, LEGACY_NAMES, SHARED, battery_product_spec, battery_rows, count_value, management_status, scope_rule, source_details, summarize_readiness)
+from app.stock_master import (BY_NAME, EXTERNAL, GO_HOUSEHOLD_ITEMS, LEGACY_NAMES, NO_EXPIRY_ITEMS, SHARED, battery_product_spec, battery_rows, count_value, management_status, scope_rule, source_details, summarize_readiness)
 from app.database import SessionLocal
 from app.models import Category, Item, Product, ProductFoodComponent
 from app.products.product_quantity import FOOD_TYPES, food_types, food_product_kind, normalize_title
@@ -13,6 +16,23 @@ PRIORITY_ORDER = {
     "recommended": 1,
     "optional": 2,
 }
+
+def product_expiry_metadata():
+    path = Path(__file__).resolve().parent.parent / "data" / "amazon" / "products.json"
+    try:
+        return _read_product_expiry_metadata(path, path.stat().st_mtime_ns)
+    except FileNotFoundError:
+        return {}
+
+
+@lru_cache(maxsize=1)
+def _read_product_expiry_metadata(path, _modified_at):
+    catalog = json.loads(path.read_text(encoding="utf-8-sig"))
+    return {
+        row["asin"]: (months if type(months) is int and months > 0 else None, row.get("shelf_life_status"))
+        for row in catalog["products"]
+        if (months := row.get("shelf_life_months")) is not None or row.get("shelf_life_status")
+    }
 
 
 def calculate_quantity(
@@ -106,6 +126,7 @@ def calculate_supplies(
     db = SessionLocal()
 
     try:
+        expiry_metadata = product_expiry_metadata()
 
         # ====================================
         # 用品マスター
@@ -412,12 +433,15 @@ def calculate_supplies(
                     if quantity:
                         unit_price = round(product.price / quantity, 2)
 
+                shelf_life_months, shelf_life_status = expiry_metadata.get(product.asin, (None, None))
                 product_options.append({
 
                     "id": product.id,
                     "name": product.name,
 
                     "asin": product.asin,
+                    "shelf_life_months": shelf_life_months,
+                    "shelf_life_status": shelf_life_status,
                     "brand": product.brand,
                     "first_aid_parts": [part for part in ("絆創膏", "ガーゼ", "包帯", "医療用テープ", "消毒用品", "はさみ", "ピンセット") if part in product.name] if item.name == "救急セット" else [],
                     "battery_spec": battery_product_spec(product.name) if item.name == "乾電池" else None,
@@ -564,6 +588,7 @@ def calculate_supplies(
                 "product": product_data,
 
                 "product_options": product_options,
+                "expiry_tracking": item.name not in NO_EXPIRY_ITEMS,
             })
 
         # ========================================

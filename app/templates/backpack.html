@@ -4,58 +4,10 @@
 {% endblock %}
 {% block content %}
 
-<div class="page-heading">
-    <h1>非常持ち出し管理</h1>
-    <p>
-        わが家の防災リュックと収納用品を管理します。
-        <a class="bp-purchase-link" href="/shopping?storage=go">持ち出し用品の購入リスト</a>
-    </p>
-</div>
-<!-- 準備状況・期限管理 -->
-<div class="bp-metrics">
-    <div class="bp-preparation">
-        <div class="bp-metric-title">
-            備蓄の準備状況
-        </div>
-        <div class="stock-preparation-groups">
-            {% for priority, label in [('essential', '必須備蓄品'), ('recommended', '推奨備蓄品')] %}
-            <div>
-                <span class="stock-preparation-label">{{ label }}</span>
-                <div class="stock-preparation-values">
-                    <div class="stock-preparation-count">
-                        <strong id="bp-{{ priority }}-completed">0</strong>
-                        <span id="bp-{{ priority }}-required">/ 0種類</span>
-                    </div>
-                    <span id="bp-{{ priority }}-shortage" class="stock-shortage">残り0種類</span>
-                </div>
-                <div class="bp-progress" role="progressbar" aria-label="{{ label }}の準備状況"
-                     aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-                    <div class="bp-progress-fill" id="bp-{{ priority }}-progress"></div>
-                </div>
-            </div>
-            {% endfor %}
-        </div>
-    </div>
-    <div class="bp-expiry">
-        <div class="bp-metric-title">
-            期限管理
-        </div>
-        <div class="bp-expiry-grid">
-            <div class="bp-expiry-cell bp-danger">
-                <span>期限切れ</span>
-                <div><strong id="bp-expired">-</strong>件</div>
-            </div>
-            <div class="bp-expiry-cell bp-warning">
-                <span>期限間近</span>
-                <div><strong id="bp-expiring">-</strong>件</div>
-            </div>
-            <div class="bp-expiry-cell bp-unknown">
-                <span>期限未確認</span>
-                <div><strong id="bp-unknown">-</strong>件</div>
-            </div>
-        </div>
-    </div>
-</div>
+{% set management_title = "非常持ち出し管理" %}
+{% set management_scope = "go" %}
+{% include "management_header.html" %}
+
 <!-- リュック選択 -->
 <!-- リュック構成 -->
 <div class="bp-workspace">
@@ -66,10 +18,21 @@
             <button type="button" class="bp-small-button" id="bp-edit-bag" disabled>編集</button>
         </div>
     </div>
-    <p class="bp-total-limits muted" id="bp-total-limits" aria-live="polite"></p>
+    <div class="bp-workspace-meta">
+        <p class="bp-total-limits muted" id="bp-total-limits" aria-live="polite"></p>
+        <a class="bp-purchase-link" href="/shopping?storage=go">持ち出し用品の購入リスト</a>
+    </div>
     <div class="bp-workspace-body">
         <!-- 左側：リュック -->
         <div class="bp-bag-panel">
+            <button type="button" class="bp-bag-image bp-bag-empty" id="bp-bag-empty" aria-label="リュックを追加" hidden>
+                <img src="{{ url_for('static', path='/images/items/backpack.webp') }}" alt="">
+                <span aria-hidden="true">＋</span>
+            </button>
+            <div class="bp-empty-note" hidden>
+                <strong>リュックを追加</strong>
+                <span>未登録</span>
+            </div>
             <div class="bp-bag-image"
                  id="bp-bag-image">
             </div>
@@ -125,16 +88,20 @@
         <div class="bp-items-panel">
             <div class="bp-items-heading">
                 <h3>収納用品</h3>
+                <select id="bp-expiry-filter" aria-label="期限の状態">
+                    <option value="all">すべて</option>
+                    <option value="expired">期限切れ</option>
+                    <option value="soon">期限間近</option>
+                    <option value="unknown">期限未確認</option>
+                </select>
                 <button type="button" class="button button-outline" id="bp-add-managed-item" disabled>＋ 用品を追加</button>
             </div>
             <div class="bp-items-grid"
                  id="bp-items">
             </div>
+            <p class="bp-empty-note" hidden>リュックを追加すると用品を登録できます。</p>
         </div>
     </div>
-    <p id="bp-no-bags" class="bp-detail-note" hidden>
-        リュックが登録されていません。「＋ リュック追加」から登録してください。
-    </p>
 </div>
 
 <div id="bp-error"

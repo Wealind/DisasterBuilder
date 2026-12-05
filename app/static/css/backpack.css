@@ -1,107 +1,11 @@
-.bp-metrics, .bp-workspace {
+.bp-workspace {
     background: #ffffff;
     border: 1px solid #dce5da;
     border-radius: 12px;
 }
 
-.bp-metrics {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    padding: 16px;
-    margin-bottom: 20px;
-}
-
-.bp-preparation {
-    padding-right: 24px;
-    border-right: 1px solid #dce5da;
-}
-
-.bp-expiry {
-    padding-left: 24px;
-}
-
-.bp-metric-title {
-    font-size: 14px;
-    color: #697d70;
-    margin-bottom: 10px;
-}
-
-.stock-preparation-groups {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px;
-}
-
-.stock-preparation-label {
-    display: block;
-    font-size: 13px;
-    font-weight: 600;
-    margin-bottom: 6px;
-}
-
-.stock-preparation-values {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-bottom: 8px;
-}
-
-.stock-preparation-count {
-    display: flex;
-    align-items: baseline;
-    gap: 5px;
-    white-space: nowrap;
-}
-
-.stock-preparation-count strong {
-    font-size: 25px;
-    font-weight: 600;
-    color: #347d65;
-}
-
-.stock-preparation-count span {
-    font-size: 14px;
-    color: #697d70;
-}
-
-.stock-preparation-values .stock-shortage {
-    color: #b65b28;
-    font-size: 12px;
-}
-
-.bp-expiry-grid {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
-}
-
-.bp-expiry-cell {
-    text-align: center;
-}
-
-.bp-expiry-cell > span {
-    display: block;
-    font-size: 13px;
-    color: #697d70;
-    margin-bottom: 5px;
-}
-
-.bp-expiry-cell strong {
-    font-size: 24px;
-}
-
 .bp-danger {
     color: #bc4949;
-}
-
-.bp-warning {
-    color: #b65b28;
-}
-
-.bp-unknown {
-    color: #a47739;
 }
 
 .bp-progress {
@@ -214,6 +118,34 @@
     object-fit: contain;
 }
 
+.bp-bag-empty {
+    position: relative;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    cursor: pointer;
+}
+
+.bp-bag-empty img { filter: grayscale(1); opacity: .55; }
+.bp-bag-empty span {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: white;
+    color: var(--primary);
+    font-size: 28px;
+}
+
+.bp-workspace-heading:has(#bp-add-bag[hidden]) { display: none; }
+.bp-empty-note { margin: 8px 0 0; color: var(--muted); font-size: 13px; }
+.bp-bag-panel .bp-empty-note { text-align: center; }
+.bp-bag-panel .bp-empty-note strong { display: block; margin-bottom: 4px; color: var(--primary); }
+.has-no-bag .bp-item-card { background: #fcfdfa; }
+.has-no-bag .bp-item-image { opacity: .76; }
+.bp-item-card .stock-item-priority { margin: 0; font-size: 10px; }
+
 .bp-bag-image .bp-image-fallback {
     font-size: 14px;
 }
@@ -281,6 +213,8 @@
 
 .bp-items-heading {
     display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
     align-items: center;
     justify-content: space-between;
     margin-bottom: 12px;
@@ -938,18 +872,6 @@
     display: none;
 }
 
-.bp-expiry-option {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-weight: normal;
-    font-size: 12px;
-}
-
-.bp-bag-dialog .bp-expiry-option input {
-    width: auto;
-}
-
 .bp-lot-actions .bp-delete-button {
     color: #bc4949;
     border-color: #e3bcbc;
@@ -969,22 +891,6 @@
 }
 
 @media (max-width: 768px) {
-    .bp-metrics {
-        grid-template-columns: 1fr;
-        gap: 16px;
-    }
-
-    .bp-preparation {
-        padding-right: 0;
-        padding-bottom: 16px;
-        border-right: none;
-        border-bottom: 1px solid #dce5da;
-    }
-
-    .bp-expiry {
-        padding-left: 0;
-    }
-
     .bp-workspace-body {
         grid-template-columns: 1fr;
     }
@@ -1048,7 +954,53 @@
         padding: 18px;
     }
 
-    .bp-form-grid {
-        grid-template-columns: 1fr;
+}
+
+.bp-items-heading select { width: auto; }
+.bp-workspace-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-bottom: 12px; font-size: 13px; }
+.bp-workspace-meta .bp-total-limits { margin: 0; }
+
+@media (max-width: 768px) {
+    .bp-workspace { padding: 8px 0; }
+    .bp-workspace-heading { gap: 6px; padding-bottom: 7px; margin-bottom: 8px; }
+    .bp-workspace-actions { gap: 5px; }
+    .bp-workspace-actions button, .bp-items-heading button { padding-inline: 7px; min-height: 42px; }
+    .bp-workspace-body { gap: 14px; }
+    .bp-bag-panel {
+        grid-template-columns: minmax(76px, 32%) minmax(0, 1fr);
+        gap: 5px 10px;
+        padding: 10px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        background: white;
     }
+    .bp-bag-image {
+        grid-area: 1 / 1 / 4 / 2;
+        align-self: center;
+        border-radius: 9px;
+    }
+    .bp-bag-description, .bp-bag-stat { grid-column: 2; }
+    .bp-bag-description { align-items: flex-start; gap: 2px; }
+    .bp-bag-stat { padding: 5px 0; }
+    .bp-stat-value strong { font-size: 19px; }
+    .bp-stat-label, .bp-stat-value { margin-bottom: 3px; }
+    .has-no-bag .bp-bag-panel { grid-template-columns: 88px minmax(0, 1fr); align-items: center; }
+    .has-no-bag .bp-bag-image { grid-area: auto; }
+    .has-no-bag .bp-bag-panel .bp-empty-note { margin: 0; text-align: left; }
+    .bp-items-heading { flex-wrap: wrap; gap: 5px; }
+    .bp-items-heading select { min-height: 40px; max-width: 100%; }
+    :is(.bp-items-grid, .stock-category-cards) {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 6px;
+    }
+    .bp-item-card { max-width: none; height: auto; align-self: stretch; padding: 6px; }
+    .bp-item-name { min-height: 0; margin-top: 5px; font-size: 12px; }
+    .bp-item-quantity { font-size: 12px; overflow-wrap: anywhere; }
+    .bp-item-card .stock-item-priority { margin-top: 4px; padding-inline: 4px; }
+    .bp-item-empty svg { width: 26px; height: 26px; }
+    .bp-bag-dialog .bp-form-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 359px) {
+    :is(.bp-items-grid, .stock-category-cards) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

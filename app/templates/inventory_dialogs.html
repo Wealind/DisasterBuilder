@@ -11,18 +11,13 @@
 
         <div id="stock-detail-fields">
 
-            <label for="stock-name">商品名</label>
+            <label for="stock-name">商品名（任意）</label>
 
-            <input id="stock-name"
+            <input id="stock-name" list="stock-expiry-products"
                    type="text"
                    placeholder="不明の場合は空欄">
+            <datalist id="stock-expiry-products"></datalist>
 
-        </div>
-
-        <div id="stock-food-bundle-field" hidden>
-            <label for="stock-food-bundle">総合セットの確認済み内訳をまとめて登録</label>
-            <select id="stock-food-bundle"></select>
-            <p id="stock-food-bundle-summary" class="stock-muted"></p>
         </div>
 
         <label for="stock-quantity">
@@ -36,34 +31,12 @@
                step="any"
                required>
 
-        <div id="stock-date-fields">
+        <div id="stock-date-fields"></div>
 
+        <details id="stock-extra-fields" class="stock-extra-fields">
+            <summary>詳細項目（任意）</summary>
             <label for="stock-purchased">購入日</label>
             <input id="stock-purchased" type="date">
-
-            <label for="stock-expiry-mode">期限管理</label>
-
-            <select id="stock-expiry-mode">
-                <option value="unknown">
-                    期限未確認
-                </option>
-                <option value="date">
-                    期限を登録する
-                </option>
-                <option value="none">
-                    期限管理対象外
-                </option>
-            </select>
-
-            <div id="stock-expiry-field" hidden>
-
-                <label for="stock-expiry">
-                    賞味期限・使用期限
-                </label>
-
-                <input id="stock-expiry" type="date">
-
-            </div>
 
             <label for="stock-location">保管場所</label>
 
@@ -71,7 +44,12 @@
                    type="text"
                    placeholder="例：キッチン収納">
 
-        </div>
+            <div id="stock-food-bundle-field" hidden>
+                <label for="stock-food-bundle">総合セットの確認済み内訳をまとめて登録</label>
+                <select id="stock-food-bundle"></select>
+                <p id="stock-food-bundle-summary" class="stock-muted"></p>
+            </div>
+        </details>
 
         <div id="stock-reason-field" hidden>
 
@@ -202,10 +180,11 @@
         <div id="bp-lot-detail-fields">
             <label>
                 商品名
-                <input id="bp-lot-name"
+                <input id="bp-lot-name" list="bp-lot-expiry-products"
                        type="text"
-                       maxlength="150">
+                       maxlength="200">
             </label>
+            <datalist id="bp-lot-expiry-products"></datalist>
         </div>
         <label>
             <span id="bp-lot-quantity-label">
@@ -218,17 +197,10 @@
                    required>
         </label>
         <div id="bp-lot-registration-fields">
-            <div class="bp-form-grid">
-                <label>
-                    購入日
-                    <input id="bp-lot-purchased"
-                           type="date">
-                </label>
-                <label>使用期限
-                    <input id="bp-lot-expiry" type="date">
-                    <span class="bp-expiry-option"><input id="bp-lot-expiry-mode" type="checkbox"> 期限なし（空欄は期限未確認）</span>
-                </label>
-            </div>
+            <label>購入日
+                <input id="bp-lot-purchased" type="date">
+            </label>
+            <div id="bp-lot-expiry-fields"></div>
             <div class="bp-lot-section-heading">
                 <strong>重量・容量</strong>
                 <span>

@@ -15,24 +15,32 @@
     </title>
 
     <link rel="stylesheet"
-          href="{{ url_for('static', path='/css/style.css') }}?v=household-dashboard">
+          href="{{ url_for('static', path='/css/style.css') }}?v=service-mark">
+    <link rel="icon" href="{{ url_for('static', path='/brand/disaster-builder-favicon.ico') }}" sizes="16x16 32x32 48x48">
+    <link rel="icon" href="{{ url_for('static', path='/brand/disaster-builder-favicon.svg') }}" type="image/svg+xml" sizes="any">
+    <link rel="apple-touch-icon" href="{{ url_for('static', path='/brand/disaster-builder-apple-touch-icon.png') }}" sizes="180x180">
 
     <script defer
             src="https://unpkg.com/lucide@0.456.0/dist/umd/lucide.min.js">
     </script>
 
     <script defer
-            src="{{ url_for('static', path='/js/main.js') }}?v=household-dashboard">
+            src="{{ url_for('static', path='/js/main.js') }}?v=expiry-month">
     </script>
 
     <script defer
-            src="{{ url_for('static', path='/js/stock.js') }}?v=item-details">
+            src="{{ url_for('static', path='/js/stock.js') }}?v=product-expiry">
     </script>
 
-    <script defer src="{{ url_for('static', path='/js/backpack.js') }}?v=household-dashboard"></script>
-    {% if active_page in ['dashboard', 'stock', 'backpack', 'shopping'] %}
-    <link rel="stylesheet" href="{{ url_for('static', path='/css/backpack.css') }}?v=item-details">
-    <link rel="stylesheet" href="{{ url_for('static', path='/css/stock.css') }}?v=item-details">
+    <script defer src="{{ url_for('static', path='/js/backpack.js') }}?v=product-expiry"></script>
+    <script defer src="{{ url_for('static', path='/js/expiry_fields.js') }}?v=product-expiry"></script>
+    {% if active_page in ['stock', 'backpack', 'expiry', 'shopping'] %}
+    <link rel="stylesheet" href="{{ url_for('static', path='/css/backpack.css') }}?v=phone-layout">
+    <link rel="stylesheet" href="{{ url_for('static', path='/css/stock.css') }}?v=phone-layout">
+    {% endif %}
+    {% if active_page == 'expiry' %}
+    <link rel="stylesheet" href="{{ url_for('static', path='/css/expiry.css') }}?v=expiry-month">
+    <script defer src="{{ url_for('static', path='/js/expiry.js') }}?v=expiry-month"></script>
     {% endif %}
 </head>
 
@@ -43,35 +51,12 @@
     <header class="site-header">
 
         <a href="/" class="brand">
-
-            <div class="brand-logo">
-
-                <svg viewBox="0 0 24 24"
-                     fill="none"
-                     stroke="currentColor"
-                     stroke-width="1.8"
-                     stroke-linejoin="round">
-
-                    <path d="M12 2L21 6V12C21 17 17 21 12 23 C7 21 3 17 3 12V6Z"/>
-
-                    <path d="M8 12L11 15L16 9"/>
-
-                </svg>
-
-            </div>
-
+            <img class="brand-logo" src="{{ url_for('static', path='/brand/disaster-builder-favicon.svg') }}"
+                 width="44" height="44" alt="">
             <div>
-
-                <div class="brand-name">
-                    Disaster Builder
-                </div>
-
-                <div class="brand-description">
-                    わが家の防災管理
-                </div>
-
+                <div class="brand-name">Disaster Builder</div>
+                <div class="brand-description">わが家の防災管理</div>
             </div>
-
         </a>
 
         <div class="header-right">
@@ -80,14 +65,6 @@
 
         </div>
 
-        <button type="button"
-                class="mobile-menu"
-                id="mobile-menu"
-                aria-label="メニュー"
-                aria-expanded="false">
-            ☰
-        </button>
-
     </header>
 
 
@@ -95,101 +72,23 @@
 
     <aside class="sidebar" id="sidebar">
 
-        {% set groups = [
-
-            (
-                "マイ防災",
-                [
-                    (
-                        "dashboard",
-                        "/",
-                        "dashboard",
-                        "ダッシュボード"
-                    )
-                ]
-            ),
-
-            (
-                "備蓄管理",
-                [
-                    (
-                        "stock",
-                        "/stock",
-                        "home",
-                        "自宅備蓄管理"
-                    ),
-                    (
-                        "backpack",
-                        "/backpack",
-                        "bag",
-                        "非常持ち出し管理"
-                    )
-                ]
-            ),
-
-            (
-                "購入・記録",
-                [
-                    (
-                        "shopping",
-                        "/shopping",
-                        "cart",
-                        "購入リスト"
-                    ),
-                    (
-                        "history",
-                        "/history",
-                        "history",
-                        "購入・消費履歴"
-                    )
-                ]
-            )
-
-        ] %}
-
-        {% for label, links in groups %}
-
-            <div class="nav-group">
-
-                <div class="nav-label">
-                    {{ label }}
-                </div>
-
-                {% for page, url, icon, text in links %}
-
-                    <a href="{{ url }}"
-
-                       class="nav-link {% if active_page == page %}active{% endif %}"
-
-                       {% if active_page == page %}
-                       aria-current="page"
-                       {% endif %}>
-
-                        <span class="nav-icon"
-                              data-icon="{{ icon }}">
-                        </span>
-
-                        <span>
-                            {{ text }}
-                        </span>
-
-                    </a>
-
-                {% endfor %}
-
-            </div>
-
-        {% endfor %}
+        <nav aria-label="メインメニュー">
+            {% for page, url, icon, text, short_text in [
+                ("stock", "/", "home", "自宅備蓄管理", "自宅備蓄"),
+                ("backpack", "/backpack", "bag", "非常持ち出し管理", "非常持ち出し"),
+                ("expiry", "/expiry", "calendar", "期限管理", "期限管理"),
+                ("shopping", "/shopping", "cart", "購入リスト", "購入リスト")
+            ] %}
+            <a href="{{ url }}" class="nav-link {% if active_page == page %}active{% endif %}"
+               {% if active_page == page %}aria-current="page"{% endif %}>
+                <span class="nav-icon" data-icon="{{ icon }}"></span>
+                <span class="nav-desktop-label">{{ text }}</span>
+                <span class="nav-phone-label">{{ short_text }}</span>
+            </a>
+            {% endfor %}
+        </nav>
 
     </aside>
-
-
-    <!-- モバイル用オーバーレイ -->
-
-    <div class="sidebar-overlay"
-         id="sidebar-overlay"
-         hidden>
-    </div>
 
 
     <!-- メインコンテンツ -->
@@ -202,7 +101,7 @@
 
     </main>
 
-    {% if active_page in ['dashboard', 'stock', 'backpack', 'shopping'] %}
+    {% if active_page in ['stock', 'backpack', 'expiry', 'shopping'] %}
     {% include 'inventory_dialogs.html' %}
     {% endif %}
 </body>

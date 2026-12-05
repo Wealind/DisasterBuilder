@@ -16,23 +16,22 @@
 
 </div>
 
-<div class="card">
-
-    <div class="metric-label">
-        購入総額（家庭全体）
+<div class="card shopping-overview">
+    <div>
+        <div class="metric-label">購入予定の商品数</div>
+        <div class="metric-value" id="shopping-count">–</div>
     </div>
-
-    <div class="metric-value"
-         id="shopping-price">-</div>
-
-    <div class="metric-description"
-         id="shopping-price-note"></div>
-
+    <div>
+        <div class="metric-label">購入予定総額（家庭全体）</div>
+        <div class="metric-value" id="shopping-price">–</div>
+        <div class="metric-description" id="shopping-price-note"></div>
+    </div>
 </div>
 
 <div class="card">
 
-    <h2>購入予定と必要用品</h2>
+    <details class="shopping-filter-panel" id="shopping-filter-panel" open>
+        <summary>絞り込み</summary>
     <div class="toolbar purchase-filters">
         <select id="shopping-scope" aria-label="備えの区分">
             <option value="all">すべて</option>
@@ -52,11 +51,16 @@
         </select>
     </div>
 
-    <div id="shopping-items">
+    </details>
 
-        <p class="muted">計算中...</p>
-
-    </div>
+    <section id="shopping-planned-section">
+        <h2>購入予定の商品</h2>
+        <div id="shopping-planned"><p class="muted">計算中...</p></div>
+    </section>
+    <section id="shopping-unselected-section">
+        <h2 id="shopping-unselected-heading">まだ商品を選んでいない不足用品</h2>
+        <div id="shopping-unselected"></div>
+    </section>
 
 </div>
 
