@@ -1,5 +1,6 @@
 import math
 import os
+import re
 
 from contextlib import asynccontextmanager
 from datetime import date
@@ -29,6 +30,22 @@ from app import models
 
 BASE_DIR = Path(__file__).resolve().parent
 PUBLIC_SITE_URL = os.getenv("PUBLIC_SITE_URL", "").strip().rstrip("/") or "https://disaster.mybuildia.com"
+GA4_MEASUREMENT_ID = os.getenv("GA4_MEASUREMENT_ID", "").strip()
+GA4_EVENTS = (
+    "amazon_affiliate_click",
+    "household_configured",
+    "stock_registered",
+    "backpack_created",
+    "backpack_item_registered",
+    "item_detail_viewed",
+    "product_selection_viewed",
+    "purchase_list_added",
+    "purchase_received",
+    "stock_updated",
+    "stock_consumed",
+    "stock_discarded",
+    "expiry_filtered",
+)
 
 templates = Jinja2Templates(
     directory=str(BASE_DIR / "templates")
@@ -317,6 +334,36 @@ def robots():
     return f"User-agent: *\nAllow: /\nSitemap: {PUBLIC_SITE_URL}/sitemap.xml\n"
 
 
+def analytics_enabled(request: Request):
+    return (
+        request.url.scheme == "https"
+        and str(request.base_url).rstrip("/") == PUBLIC_SITE_URL
+        and bool(re.fullmatch(r"G-[A-Z0-9]+", GA4_MEASUREMENT_ID))
+    )
+
+
+@app.get("/_analytics/{page}", include_in_schema=False)
+def analytics_frame(request: Request, page: str):
+    seo = PAGE_SEO.get(page)
+    if not seo or not analytics_enabled(request):
+        return Response(status_code=404)
+    return templates.TemplateResponse(
+        request=request,
+        name="analytics_frame.html",
+        context={
+            "measurement_id": GA4_MEASUREMENT_ID,
+            "analytics_events": GA4_EVENTS,
+            "page_location": PUBLIC_SITE_URL + seo["path"],
+            "page_title": seo["title"] + "｜Disaster Builder",
+        },
+        headers={
+            "X-Robots-Tag": "noindex, nofollow",
+            "Referrer-Policy": "no-referrer",
+            "Content-Security-Policy": "frame-ancestors 'self'",
+        },
+    )
+
+
 def render_page(
     request: Request,
     page: str,
@@ -333,6 +380,8 @@ def render_page(
             "canonical_url": PUBLIC_SITE_URL + seo["path"] if seo else None,
             "og_image_url": f"{PUBLIC_SITE_URL}/static/brand/disaster-builder-og.png",
             "structured_data": HOME_STRUCTURED_DATA if page == "stock" else None,
+            "analytics_page": page if seo and analytics_enabled(request) else None,
+            "analytics_events": GA4_EVENTS,
             **context,
         },
     )

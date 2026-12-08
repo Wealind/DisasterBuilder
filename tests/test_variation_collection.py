@@ -32,6 +32,7 @@ class VariationCollectionTests(unittest.TestCase):
             "PRODUCT_REFRESH_SSH_TARGET": "deploy@production",
             "PRODUCT_REFRESH_REMOTE_ROOT": "/srv/disaster-builder",
             "PRODUCT_REFRESH_ALERT_WEBHOOK": "https://example.test/notification",
+            "PRODUCT_REFRESH_IAP_PORT": "",
         }):
             with patch("app.products.product_refresh.subprocess.run") as command:
                 command.side_effect = [None, CalledProcessError(1, "scp")]
@@ -47,6 +48,27 @@ class VariationCollectionTests(unittest.TestCase):
                 request.return_value.__enter__.return_value.status = 204
                 self.assertEqual(notify({"status": "failed", "mode": "collect"}), "sent")
                 self.assertEqual(request.call_args.args[0].get_method(), "POST")
+
+    def test_iap_refresh_streams_only_to_the_verified_production_host(self):
+        from app.products.product_refresh import publish_package
+
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {
+            "PRODUCT_REFRESH_SSH_TARGET": "mybuildia-server",
+            "PRODUCT_REFRESH_REMOTE_ROOT": "/opt/mybuildia/disaster-builder/current",
+            "PRODUCT_REFRESH_IAP_PORT": "22024",
+        }), patch("app.products.product_refresh.subprocess.run") as run:
+            package = Path(directory) / "refresh.json"
+            package.write_bytes(b'{"example":true}')
+            run.side_effect = lambda command, *, stdin, check: self.assertEqual(stdin.read(), package.read_bytes())
+            publish_package(package)
+            self.assertEqual(run.call_args.args[0][-4:], [
+                "-p", "22024", "mybuildia-server", "sudo -n /usr/local/sbin/disaster-product-refresh",
+            ])
+            self.assertIn("StrictHostKeyChecking=yes", run.call_args.args[0])
+            with patch.dict(os.environ, {"PRODUCT_REFRESH_SSH_TARGET": "other-server"}):
+                with self.assertRaises(ValueError):
+                    publish_package(package)
+            self.assertEqual(run.call_count, 1)
 
     def test_product_detail_distinguishes_temporary_errors_and_explicit_discontinuation(self):
         asin = "B000000001"

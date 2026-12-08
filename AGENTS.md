@@ -78,6 +78,15 @@ Builderシリーズの第1弾として開発している。
 - Gitのコミット、push、mergeはユーザーの指示または承認に従う。
 - 本番環境への接続、変更、デプロイは事前承認を得る。
 
+### GCP本番環境の運用方針
+
+- Builderシリーズ専用のGCPプロジェクトは myBuildia（プロジェクトID `mybuildia`）。Disaster Builderの本番URLは `https://disaster.mybuildia.com`。
+- クラウドを操作するgcloudコマンドには毎回 `--project=mybuildia` と `--account=mybuildia@gmail.com` を付け、コマンドにプロジェクトIDの位置引数がある場合も `mybuildia` を指定する。
+- 既存のgcloudのデフォルトプロジェクトは変更しない。他のGCPプロジェクトや既存サーバーへの変更は行わない。
+- 初回の環境確認はCLIの導入・認証・対象プロジェクトへの読み取りアクセスの確認まで。VMなどの課金リソース作成は事前承認を得る。
+- 本番VMは Google Cloud Free Tier を最大限利用する。構成は `mybuildia-server`、`us-west1-b`（`us-west1`）、`e2-micro`、Ubuntu 24.04 LTS、`pd-standard` 30 GB、Standardプロビジョニング、Standard Tierのリージョン固定外部IPv4とする。
+- 無料枠は請求先アカウント単位で確認し、別の請求先で稼働する既存サービスと分けて管理する。固定外部IPv4の継続利用料を本番費用に計上する。
+
 ## 5. 作業と報告
 
 - 開発の予定と進捗はプロジェクト直下の `ROADMAP.md` を正本とする。作業開始時に現在の実装と優先順位を照合する。

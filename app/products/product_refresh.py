@@ -131,15 +131,18 @@ def apply_package(session_factory, rows, *, check_only=False):
         return len(changes)
 
 
-def collect_package(session_factory, digest, log, interval):
+def collect_package(session_factory, digest, log, interval, *, asins=()):
     from playwright.sync_api import Error, sync_playwright
     from app.models import Product
 
+    query = select(Product).where(Product.asin.is_not(None), Product.is_active.is_(True))
+    if asins:
+        query = query.where(Product.asin.in_(asins))
     with session_factory() as session:
         rows = [{"asin": product.asin, "before": _state(product)} for product in session.scalars(
-            select(Product).where(Product.asin.is_not(None), Product.is_active.is_(True)).order_by(Product.id)
+            query.order_by(Product.id)
         )]
-    if not rows:
+    if not rows or (asins and {row["asin"] for row in rows} != set(asins)):
         raise ValueError("更新対象がありません")
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True)
@@ -202,6 +205,18 @@ def publish_package(path):
     options = ["-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=20",
                "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3"]
     ssh = ["ssh", *options, target]
+    port = os.getenv("PRODUCT_REFRESH_IAP_PORT", "").strip()
+    if port:
+        if target != "mybuildia-server" or root != "/opt/mybuildia/disaster-builder/current":
+            raise ValueError("IAP更新の接続先が本番構成と一致しません")
+        if not port.isascii() or not port.isdecimal() or not 1024 <= int(port) <= 65535:
+            raise ValueError("IAPのローカルポートが不正です")
+        with path.open("rb") as stream:
+            subprocess.run(
+                ["ssh", *options, "-p", port, target, "sudo -n /usr/local/sbin/disaster-product-refresh"],
+                stdin=stream, check=True,
+            )
+        return
     subprocess.run([*ssh, f"mkdir -p -- {inbox}"], check=True)
     subprocess.run(["scp", *options, str(path.resolve()), f"{target}:{remote_file}"], check=True)
     cli = "venv/bin/python -m app.import_amazon_products"
@@ -241,7 +256,7 @@ def prepare_catalog(rows, products_path, selection_path, read_json):
     return catalog, selection
 
 
-def run_refresh(mode, path, *, log_path, digest, read_json, save_json, interval):
+def run_refresh(mode, path, *, log_path, digest, read_json, save_json, interval, asins=()):
     run_id = uuid4().hex
 
     def log(event, **details):
@@ -261,7 +276,7 @@ def run_refresh(mode, path, *, log_path, digest, read_json, save_json, interval)
         if mode == "collect":
             if path.exists():
                 raise ValueError("新しい更新ファイル名を指定してください")
-            package = collect_package(SessionLocal, digest, log, interval)
+            package = collect_package(SessionLocal, digest, log, interval, asins=asins)
             save_json(path, package)
             rows = package["rows"]
             changes = sum(row["before"] != _desired(row["before"], row["observation"]) for row in rows)

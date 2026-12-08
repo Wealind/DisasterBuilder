@@ -474,6 +474,7 @@ async function bpSubmitBag(event) {
     const nextBags = existing ? bpBags.map(entry => entry.id === existing.id ? bag : entry) : [...bpBags, bag];
     try {
         bpSaveBags(nextBags);
+        if (!existing) window.trackDisasterEvent?.("backpack_created");
         bpSelectedBag = bag.id;
         bpSelectedItem = null;
         bpCloseBagDialog();
@@ -745,6 +746,7 @@ function bpSubmitLot(event) {
     const existing = index >= 0 ? bag.lots[index] : null;
     const now = new Date().toISOString();
     let consumption = null;
+    let action = state.mode;
     // 消費・廃棄
     if (state.mode === "consume") {
         if (
@@ -754,6 +756,7 @@ function bpSubmitLot(event) {
             return;
         }
         const reason = bpById( "bp-lot-reason" ).value;
+        action = reason;
         const actionLabel = reason === "discard" ? "廃棄" : "消費";
         if (!window.confirm(
             `${existing.name}を` +
@@ -846,6 +849,10 @@ function bpSubmitLot(event) {
         );
         return;
     }
+    const analyticsEvent = {
+        add: "backpack_item_registered", consume: "stock_consumed", discard: "stock_discarded",
+    }[action];
+    if (analyticsEvent) window.trackDisasterEvent?.(analyticsEvent);
     bpSelectedBag = state.bagId;
     bpSelectedItem = state.itemId;
     bpCloseLotDialog();

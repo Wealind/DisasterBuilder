@@ -710,8 +710,8 @@ function stockSupplyImage(item, className) {
     return visual;
 }
 
-function stockOpenManagement(item) {
-    openPurchasePlanForItem(item.id, "home", null, "owned");
+function stockOpenManagement(item, trackInitialView = true) {
+    openPurchasePlanForItem(item.id, "home", null, "owned", trackInitialView);
 }
 
 function stockRenderManagement(item, container) {
@@ -1184,6 +1184,11 @@ async function stockSubmit(event) {
         next.managedIds = [...new Set([...next.managedIds, itemId, ...additionalLots.map(lot => lot.itemId)])];
 
         stockSave(next);
+        const analyticsEvent = {
+            add: "stock_registered", edit: "stock_updated",
+            consume: "stock_consumed", discard: "stock_discarded",
+        }[action];
+        if (analyticsEvent) window.trackDisasterEvent?.(analyticsEvent);
         byId("stock-dialog").close();
         await refreshItemDetailsPage();
 
@@ -1265,7 +1270,7 @@ async function initStock() {
         }
         stockRender(params.get("category"));
         initManagementHousehold();
-        if (target) stockOpenManagement(target);
+        if (target) stockOpenManagement(target, false);
 
     } catch (error) {
 

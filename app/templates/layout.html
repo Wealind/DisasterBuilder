@@ -45,14 +45,14 @@
     </script>
 
     <script defer
-            src="{{ url_for('static', path='/js/main.js') }}?v=expiry-month">
+            src="{{ url_for('static', path='/js/main.js') }}?v=ga4-events-2">
     </script>
 
     <script defer
-            src="{{ url_for('static', path='/js/stock.js') }}?v=product-expiry">
+            src="{{ url_for('static', path='/js/stock.js') }}?v=ga4-events">
     </script>
 
-    <script defer src="{{ url_for('static', path='/js/backpack.js') }}?v=product-expiry"></script>
+    <script defer src="{{ url_for('static', path='/js/backpack.js') }}?v=ga4-events"></script>
     <script defer src="{{ url_for('static', path='/js/expiry_fields.js') }}?v=product-expiry"></script>
     {% if active_page in ['stock', 'backpack', 'expiry', 'shopping'] %}
     <link rel="stylesheet" href="{{ url_for('static', path='/css/backpack.css') }}?v=seo-headings">
@@ -60,11 +60,15 @@
     {% endif %}
     {% if active_page == 'expiry' %}
     <link rel="stylesheet" href="{{ url_for('static', path='/css/expiry.css') }}?v=expiry-month">
-    <script defer src="{{ url_for('static', path='/js/expiry.js') }}?v=seo-headings"></script>
+    <script defer src="{{ url_for('static', path='/js/expiry.js') }}?v=ga4-events"></script>
     {% endif %}
 </head>
 
 <body>
+
+    {% if analytics_page %}
+    {% include 'analytics.html' %}
+    {% endif %}
 
     <!-- ヘッダー -->
 

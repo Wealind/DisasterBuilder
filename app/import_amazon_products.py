@@ -2,6 +2,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import sys
 import tempfile
 import time
@@ -350,7 +351,12 @@ def main() -> int:
     parser.add_argument("--refresh-apply", type=Path, metavar="FILE", help="Amazonに接続せず更新ファイルをDBに反映します")
     parser.add_argument("--refresh-publish", type=Path, metavar="FILE", help="検証済みファイルをSSHで転送し本番側で検証・反映します")
     parser.add_argument("--refresh-log", type=Path, help="商品更新のJSON Linesログ")
+    parser.add_argument("--refresh-asin", action="append", default=[], metavar="ASIN", help="検証時に取得対象の登録済みASINを指定します")
     args = parser.parse_args()
+    if args.refresh_asin and (not args.refresh or any(
+        not re.fullmatch(r"[A-Z0-9]{10}", asin) for asin in args.refresh_asin
+    )):
+        parser.error("--refresh-asin には --refresh と有効なASINが必要です")
     refresh_modes = {"collect": args.refresh, "check": args.refresh_check,
                      "apply": args.refresh_apply, "publish": args.refresh_publish}
     if sum(map(bool, (args.select, args.plan, args.missing_only, args.apply, *refresh_modes.values()))) > 1:
@@ -368,7 +374,7 @@ def main() -> int:
         load_dotenv(ROOT / ".env")
         from app.products.product_refresh import run_refresh
         return run_refresh(mode, path, log_path=log_path, digest=_digest, read_json=read_json,
-                           save_json=save_json, interval=SEARCH_INTERVAL)
+                           save_json=save_json, interval=SEARCH_INTERVAL, asins=args.refresh_asin)
     if args.refresh_log:
         parser.error("--refresh-log は商品更新の操作と併用してください")
     if args.plan and args.output:

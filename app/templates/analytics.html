@@ -1,0 +1,33 @@
+{# Keep automatic Google tag listeners in a document with no inputs or product links. #}
+<iframe id="ga4-frame" title="Google Analytics" aria-hidden="true" tabindex="-1"
+        data-src="/_analytics/{{ analytics_page }}" sandbox="allow-scripts allow-same-origin"
+        referrerpolicy="no-referrer" style="position:absolute;width:1px;height:1px;border:0;visibility:hidden"></iframe>
+<script>
+    (() => {
+        const frame = document.getElementById("ga4-frame");
+        const allowed = new Set({{ analytics_events | tojson }});
+        const pending = [];
+        let ready = false;
+        const send = name => frame.contentWindow.postMessage(name, location.origin);
+        window.trackDisasterEvent = name => {
+            if (!allowed.has(name)) return;
+            if (ready) send(name);
+            else pending.push(name);
+        };
+        window.addEventListener("message", (event) => {
+            if (event.source !== frame.contentWindow || event.origin !== location.origin || event.data !== "ga4_ready") return;
+            ready = true;
+            for (const name of pending.splice(0)) send(name);
+        });
+        function trackAmazonClick(event) {
+            const anchor = event.target.closest?.("a[data-amazon-affiliate]");
+            if (!anchor) return;
+            window.trackDisasterEvent("amazon_affiliate_click");
+        }
+        document.addEventListener("click", trackAmazonClick);
+        document.addEventListener("auxclick", (event) => {
+            if (event.button === 1) trackAmazonClick(event);
+        });
+        frame.src = frame.dataset.src;
+    })();
+</script>

@@ -158,6 +158,16 @@ function initExpiry() {
     const initialStatus = new URLSearchParams(location.search).get("filter");
     if (Object.hasOwn(EXPIRY_LABELS, initialStatus)) statusFilter.value = initialStatus;
     details.open = statusFilter.value === "unknown";
+    const filters = [locationFilter, categoryFilter, statusFilter, period];
+    let previousFilter = filters.map(control => control.value);
+
+    function trackFilterChange() {
+        const nextFilter = filters.map(control => control.value);
+        if (nextFilter.some((value, index) => value !== previousFilter[index])) {
+            window.trackDisasterEvent?.("expiry_filtered");
+        }
+        previousFilter = nextFilter;
+    }
 
     function openLot(row) {
         if (!row.home) bpSelectedBag = row.locationKey;
@@ -226,6 +236,7 @@ function initExpiry() {
             button.addEventListener("click", () => {
                 statusFilter.value = statusFilter.value === key ? "" : key;
                 updateStatus();
+                trackFilterChange();
                 byId("expiry-counts").querySelector(`.expiry-${key}`).focus();
             });
             return button;
@@ -254,8 +265,11 @@ function initExpiry() {
         render();
     }
 
-    for (const control of [locationFilter, categoryFilter, period]) control.addEventListener("change", render);
-    statusFilter.addEventListener("change", updateStatus);
+    for (const control of filters) control.addEventListener("change", () => {
+        if (control === statusFilter) updateStatus();
+        else render();
+        trackFilterChange();
+    });
     for (const button of sortButtons) {
         button.addEventListener("click", () => {
             sort = button.dataset.expirySort;

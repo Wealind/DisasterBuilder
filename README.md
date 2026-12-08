@@ -6,6 +6,9 @@
 `https://disaster.mybuildia.com` を使用します。canonical、OGP、構造化データ、
 sitemap.xml、robots.txt がこの設定を参照します。
 
+GA4を使う場合は本番の `.env` に `GA4_MEASUREMENT_ID` を設定します。
+タグは `PUBLIC_SITE_URL` と同じオリジンのHTTPSページでのみ配信します。
+
 ## Amazon 商品の収集と選定
 
 仮想環境で依存関係をセットアップします。Chromium は収集を実行する場合に必要です。
@@ -63,9 +66,11 @@ python -m app.import_amazon_products --select --input data/amazon/archive/amazon
 
 取得日時の記録がない旧データは `null` を保持します。価格の取得に失敗した場合は最後に取得した有効な価格とその日時を保持し、最新の価格取得状況を別に記録します。販売終了は明示情報がある場合に区別します。運用 JSON とアーカイブは Git 管理対象外です。収集・選定・登録は同時実行せず、順に実行してください。
 
-### 国内PCからの週次商品更新
+### 国内PCからの月次商品更新
 
-国内PCでローカルDBの有効なASINを起点に、Amazon.co.jpの商品詳細から価格・画像URL・販売状況を取得します。検索収集と同じ60秒間隔で動くため、約380件では6時間強かかります。公開環境の構築時に国内PCに週1回のジョブを設定し、処理の重複起動を防止してください。
+本番 `mybuildia-server` でのタスク登録、IAP接続、障害時の操作は [運用手順](ops/deploy-disaster-builder.md#商品情報の月次更新) を参照してください。以下のコマンドはCLIを個別に実行する場合の説明です。
+
+国内PCでローカルDBの有効なASINを起点に、Amazon.co.jpの商品詳細から価格・画像URL・販売状況を取得します。検索収集と同じ60秒間隔で動くため、約380件では6時間強かかります。国内PCのタスクは毎月第2月曜日10:00 JSTに開始します。
 
 国内PCの `.env` に更新用SSH接続先 `PRODUCT_REFRESH_SSH_TARGET`（例 `deploy@production`）と本番アプリの絶対パス `PRODUCT_REFRESH_REMOTE_ROOT`（例 `/srv/disaster-builder`）を設定します。SSH鍵と本番ホスト鍵を事前に登録し、本番の `venv/bin/python` とDB接続設定を用意します。通知先のHTTPS Webhook URLは `PRODUCT_REFRESH_ALERT_WEBHOOK` で設定します。WebhookにはJSONで処理モード、実行ID、結果を送ります。
 

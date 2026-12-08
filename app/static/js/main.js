@@ -1419,6 +1419,7 @@ function initManagementHousehold() {
         }
         next.infants = Math.min(next.infants, next.children);
         next.seniors = Math.min(next.seniors, next.adults);
+        const changed = inputs.some(({ name }) => settings[name] !== next[name]);
         try {
             saveObject(SETTINGS_KEY, { ...loadObject(SETTINGS_KEY), ...next });
         } catch (error) {
@@ -1427,6 +1428,7 @@ function initManagementHousehold() {
             return;
         }
         settings = next;
+        if (changed) window.trackDisasterEvent?.("household_configured");
         renderSettings();
         showError("");
         recalculate();
@@ -1785,8 +1787,13 @@ function savePurchasePlanV3(itemId, counts) {
 function updatePurchaseCounts(item, changes) {
     const key = item.category === "非常食" ? FOOD_PLAN_ID : item.id;
     purchasePlansV3 = loadObject(PURCHASE_PLAN_KEY);
-    savePurchasePlanV3(key, { ...getPurchasePlanCountsV3(item), ...changes });
-    return getPurchasePlanCountsV3(item);
+    const before = getPurchasePlanCountsV3(item);
+    savePurchasePlanV3(key, { ...before, ...changes });
+    const after = getPurchasePlanCountsV3(item);
+    if (Object.keys(changes).some(id => !normalizePlanCountV3(before[id]) && normalizePlanCountV3(after[id]))) {
+        window.trackDisasterEvent?.("purchase_list_added");
+    }
+    return after;
 }
 
 function applyPurchasePlansV3(result) {
@@ -2021,13 +2028,17 @@ async function refreshItemDetailsPage() {
 function createProductStoreLink(value) {
     const url = safeUrl(value);
     if (!url) return null;
-    const host = new URL(url, location.origin).hostname;
+    const destination = new URL(url, location.origin);
+    const host = destination.hostname;
     const label = /(^|\.)amazon\./.test(host) ? "Amazonで見る" :
         /(^|\.)rakuten\./.test(host) ? "楽天で見る" : "購入先を見る";
     const link = createElement("a", "button", label);
     link.href = url;
     link.target = "_blank";
     link.rel = "noopener noreferrer sponsored";
+    if (destination.protocol === "https:" && /^(www\.)?amazon\.co\.jp$/.test(host) && destination.searchParams.get("tag")) {
+        link.dataset.amazonAffiliate = "";
+    }
     return link;
 }
 
@@ -2217,6 +2228,7 @@ function openArrivalDialog(item, product, scope, onSaved) {
             errorText.textContent = error.message;
             return;
         }
+        window.trackDisasterEvent?.("purchase_received");
         dialog.close();
         await onSaved();
     });
@@ -2228,21 +2240,24 @@ function openArrivalDialog(item, product, scope, onSaved) {
     dialog.showModal();
 }
 
-async function openPurchasePlanForItem(id, scope, onSaved, initialTab = "purchase") {
+async function openPurchasePlanForItem(id, scope, onSaved, initialTab = "purchase", trackInitialView = true) {
     try {
         const result = await fetchCalculation();
         const item = result.items.find(option => option.id === id);
         if (!item) throw new Error("対象の用品を読み込めませんでした。");
         syncDetailsInventory(result);
-        openProductPlanDialogV3(item, scope, onSaved, initialTab);
+        openProductPlanDialogV3(item, scope, onSaved, initialTab, trackInitialView);
     } catch (error) {
         window.alert(error.message);
     }
 }
 
-function openProductPlanDialogV3(item, scope = "all", onSaved, initialTab = "purchase") {
+function openProductPlanDialogV3(item, scope = "all", onSaved, initialTab = "purchase", trackInitialView = true) {
 
     const existing = byId("product-plan-dialog");
+    const sameViewAlreadyOpen = existing?.open
+        && existing.dataset.itemId === String(item.id)
+        && existing.dataset.activeTab === initialTab;
 
     if (existing) {
 
@@ -2782,13 +2797,21 @@ function openProductPlanDialogV3(item, scope = "all", onSaved, initialTab = "pur
         { once: true }
     );
 
+    let activeTab;
+    function trackView(tab) {
+        window.trackDisasterEvent?.(tab === "owned" ? "item_detail_viewed" : "product_selection_viewed");
+    }
     function switchTab(tab) {
+        const changed = tab !== activeTab;
+        activeTab = tab;
+        dialog.dataset.activeTab = tab;
         const owned = tab === "owned";
         ownedTab.setAttribute("aria-pressed", String(owned));
         purchaseTab.setAttribute("aria-pressed", String(!owned));
         ownedPanel.hidden = !owned;
         body.hidden = summaryContainer.hidden = owned;
         if (owned) renderOwned();
+        if (changed && dialog.open) trackView(tab);
     }
     ownedTab.addEventListener("click", () => switchTab("owned"));
     purchaseTab.addEventListener("click", () => switchTab("purchase"));
@@ -2811,6 +2834,7 @@ function openProductPlanDialogV3(item, scope = "all", onSaved, initialTab = "pur
     updateSummary();
 
     dialog.showModal();
+    if (trackInitialView && !sameViewAlreadyOpen) trackView(initialTab);
 }
 
 // ========================================
