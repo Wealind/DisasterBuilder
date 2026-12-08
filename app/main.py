@@ -1,11 +1,14 @@
 import math
+import os
 
 from contextlib import asynccontextmanager
+from datetime import date
 from pathlib import Path
 from urllib.parse import urlencode
+from xml.etree import ElementTree
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -13,6 +16,10 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.database import Base, engine, check_database_connection
 from app.calculator import calculate_supplies
+from app.stock_master import (
+    BY_NAME, FAMILY_CATEGORIES, MASTER, management_status,
+    scope_rule, source_details,
+)
 from app import models
 
 
@@ -21,6 +28,7 @@ from app import models
 # ========================================
 
 BASE_DIR = Path(__file__).resolve().parent
+PUBLIC_SITE_URL = os.getenv("PUBLIC_SITE_URL", "").strip().rstrip("/") or "https://disaster.mybuildia.com"
 
 templates = Jinja2Templates(
     directory=str(BASE_DIR / "templates")
@@ -223,18 +231,195 @@ class CalculateRequest(BaseModel):
 # 共通ページ表示
 # ========================================
 
+PAGE_SEO = {
+    "stock": {
+        "path": "/",
+        "title": "防災用品チェックリスト・備蓄管理ツール",
+        "description": "家族構成や備蓄日数に合わせて必要な防災用品と数量を自動計算。飲料水・非常食・携帯トイレなどの在庫、不足数、保存期限を管理できる無料の防災備蓄管理ツールです。",
+        "sitemap": True,
+    },
+    "backpack": {
+        "path": "/backpack",
+        "title": "非常持ち出し袋・防災リュックの中身チェックリスト",
+        "description": "家族構成に合わせて非常持ち出し袋に必要な用品と数量を自動計算。防災リュックごとの中身、不足数、重量、容量をまとめて管理できます。",
+        "sitemap": True,
+    },
+    "expiry": {
+        "path": "/expiry",
+        "title": "非常食・防災備蓄品の賞味期限・使用期限管理",
+        "description": "非常食や保存水、防災用品の期限をタイムラインで管理。期限切れや期限が近い備蓄品を確認し、買い替えやローリングストックに役立てられます。",
+        "sitemap": True,
+    },
+    "criteria": {
+        "path": "/criteria",
+        "title": "防災備蓄の必要量は？ 家族人数・備蓄日数別の計算基準",
+        "description": "1〜5人家族の3日・7日・14日分の防災備蓄量を比較。飲料水・非常食・携帯トイレなど全73品目の必要数量と算出根拠を、公的機関の資料を参考に解説します。",
+        "sitemap": True,
+    },
+    "shopping": {
+        "path": "/shopping",
+        "title": "購入リスト",
+        "description": "不足している防災用品や購入予定の商品を確認できます。",
+        "noindex": True,
+    },
+    "privacy": {
+        "path": "/privacy",
+        "title": "プライバシーポリシー",
+        "description": "Disaster Builderで入力した家族構成や備蓄情報の保存先、数量計算時の送信、外部サービスへの接続について説明します。",
+    },
+    "terms": {
+        "path": "/terms",
+        "title": "利用規約・免責事項",
+        "description": "Disaster Builderの利用条件、防災用品の算出結果の使い方、外部ショップの商品情報に関する免責事項を説明します。",
+    },
+}
+
+SITE_HOME = f"{PUBLIC_SITE_URL}/"
+HOME_STRUCTURED_DATA = {
+    "@context": "https://schema.org",
+    "@graph": [
+        {
+            "@type": "WebSite",
+            "@id": f"{SITE_HOME}#website",
+            "url": SITE_HOME,
+            "name": "Disaster Builder",
+            "inLanguage": "ja",
+        },
+        {
+            "@type": "WebApplication",
+            "@id": f"{SITE_HOME}#application",
+            "url": SITE_HOME,
+            "name": "Disaster Builder",
+            "description": PAGE_SEO["stock"]["description"],
+            "applicationCategory": "UtilitiesApplication",
+            "operatingSystem": "Web browser",
+            "inLanguage": "ja",
+            "isAccessibleForFree": True,
+            "offers": {"@type": "Offer", "price": 0, "priceCurrency": "JPY"},
+            "isPartOf": {"@id": f"{SITE_HOME}#website"},
+        },
+    ],
+}
+
+
+@app.get("/sitemap.xml", include_in_schema=False)
+def sitemap():
+    root = ElementTree.Element("urlset", xmlns="http://www.sitemaps.org/schemas/sitemap/0.9")
+    for page in PAGE_SEO.values():
+        if page.get("sitemap"):
+            entry = ElementTree.SubElement(root, "url")
+            ElementTree.SubElement(entry, "loc").text = PUBLIC_SITE_URL + page["path"]
+    return Response(ElementTree.tostring(root, encoding="utf-8", xml_declaration=True), media_type="application/xml")
+
+
+@app.get("/robots.txt", response_class=PlainTextResponse, include_in_schema=False)
+def robots():
+    return f"User-agent: *\nAllow: /\nSitemap: {PUBLIC_SITE_URL}/sitemap.xml\n"
+
+
 def render_page(
     request: Request,
-    page: str
+    page: str,
+    **context,
 ):
-
+    seo = PAGE_SEO.get(page)
     return templates.TemplateResponse(
         request=request,
         name=f"{page}.html",
         context={
             "active_page": page,
+            "copyright_year": date.today().year,
+            "seo": seo,
+            "canonical_url": PUBLIC_SITE_URL + seo["path"] if seo else None,
+            "og_image_url": f"{PUBLIC_SITE_URL}/static/brand/disaster-builder-og.png",
+            "structured_data": HOME_STRUCTURED_DATA if page == "stock" else None,
+            **context,
         },
     )
+
+
+def criteria_quantity(item, formula, unit):
+    if formula == "規格別設定":
+        return "電池の規格ごとに、機器の必要本数や手入力の目標から設定"
+    if formula == "機器別の予備設定":
+        return "補聴器の予備電池を、家庭で区分ごとに設定"
+
+    factors, _, divisor = formula.removeprefix("暑熱条件のみ").removeprefix("切上(").removesuffix(")").partition("÷")
+    terms = factors.split("×")
+    prefix = next((label for key, label in (
+        ("P", "1人"), ("U", "利用者1人"), ("A", "ペット1頭"), ("B", "リュック1個につき"),
+    ) if key in terms), "1世帯")
+    if "U" in terms and item.category == "ペット用品":
+        prefix = "利用するペット1頭"
+    amount = next((term for term in terms if term.isdecimal()), "1")
+    if "D" in terms:
+        period = "1週間" if divisor == "7" else "1日"
+        prefix += period
+    suffix = "（日数分に換算し、端数は切り上げ）" if divisor else ""
+    if item.name == "冷却用品":
+        suffix = "（暑熱条件を設定した場合）"
+    elif item.name == "使い捨てカイロ":
+        suffix = "（冬季のみ）"
+    return f"{prefix}{amount}{unit}{suffix}"
+
+
+@app.get("/criteria", response_class=HTMLResponse)
+def criteria(request: Request):
+    priority_labels = {"必": "必須", "推": "推奨", "任": "任意"}
+    rules = {"home": {}, "go": {}}
+    household = dict.fromkeys(FAMILY_CATEGORIES.values(), 1)
+    for scope, categories in rules.items():
+        for item in MASTER:
+            rule = getattr(item, scope)
+            if rule == "—":
+                continue
+            _, state, priority, unit = scope_rule(item, scope, 1, 1, 1, 1, {})
+            status = management_status(item, scope, None, {}, household, {}, state, priority, False)
+            sources = source_details(item)
+            basis = "Disaster Builderの独自基準"
+            if item.name == "携帯トイレ":
+                basis = "公的機関の目安（東京都）" if scope == "home" else "公的機関の在宅用の目安を採用（東京都）"
+            elif item.name == "飲料水" and scope == "home":
+                basis = "公的機関の目安（農林水産省）"
+            elif item.name == "主食":
+                basis = "独自基準（1日3回の食事を想定）"
+            elif sources and item.name != "飲料水":
+                basis = "独自基準（品目や備え方は公的資料を参照）"
+            categories.setdefault(item.category, []).append({
+                "name": item.name,
+                "quantity": criteria_quantity(item, rule[2:], unit),
+                "priority": priority_labels[rule[0]],
+                "basis": basis,
+                "sources": sources if item.name != "飲料水" or scope == "home" else [],
+                "addable": status["addable"],
+            })
+
+    examples = {}
+    for days in (3, 7, 14):
+        examples[days] = []
+        for name in ("飲料水", "主食", "おかず・スープ", "携帯トイレ"):
+            item = BY_NAME[name]
+            amounts = []
+            for people in range(1, 6):
+                quantity, _, _, unit = scope_rule(item, "home", people, days, 0, 0, {})
+                amounts.append(f"{quantity}{unit}")
+            examples[days].append({"name": name, "amounts": amounts})
+    return render_page(request, "criteria", rules=rules, examples=examples)
+
+
+@app.get("/privacy", response_class=HTMLResponse)
+def privacy(request: Request):
+    return render_page(request, "privacy")
+
+
+@app.get("/terms", response_class=HTMLResponse)
+def terms(request: Request):
+    return render_page(request, "terms")
+
+
+# 問い合わせ窓口の公開までルート登録を保留する。
+def contact(request: Request):
+    return render_page(request, "contact", contact_email=os.getenv("CONTACT_EMAIL", "").strip())
 
 
 # ========================================

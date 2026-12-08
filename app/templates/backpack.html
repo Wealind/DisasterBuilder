@@ -1,7 +1,4 @@
 {% extends "layout.html" %}
-{% block title %}
-非常持ち出し管理 | Disaster Builder
-{% endblock %}
 {% block content %}
 
 {% set management_title = "非常持ち出し管理" %}
@@ -87,7 +84,7 @@
         <!-- 右側：収納用品 -->
         <div class="bp-items-panel">
             <div class="bp-items-heading">
-                <h3>収納用品</h3>
+                <h2>収納用品</h2>
                 <select id="bp-expiry-filter" aria-label="期限の状態">
                     <option value="all">すべて</option>
                     <option value="expired">期限切れ</option>

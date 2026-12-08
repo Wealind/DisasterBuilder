@@ -1,0 +1,147 @@
+{% extends "layout.html" %}
+{% block content %}
+{% set sections = [
+    ('days', '防災用品は何日分必要か'),
+    ('difference', '自宅備蓄と非常持ち出しの違い'),
+    ('examples', '家族構成別・備蓄日数別の必要数量'),
+    ('home-rules', '自宅備蓄用品の算出基準'),
+    ('go-rules', '非常持ち出し用品の算出基準'),
+    ('household', '乳幼児・高齢者・ペットがいる場合'),
+    ('priorities', '必須・推奨・任意の違い'),
+    ('sources', '参考資料・出典')
+] %}
+{% macro rule_tables(scope) %}
+    {% for category, rows in rules[scope].items() %}
+    <h3 class="criteria-category" data-criteria-category="{{ category }}">{{ category }}</h3>
+    <table class="criteria-table criteria-rules" aria-label="{{ category }}の算出基準">
+        <thead><tr><th scope="col">用品</th><th scope="col">算出基準</th><th scope="col">根拠</th></tr></thead>
+        <tbody>
+        {% for row in rows %}
+        <tr>
+            <th scope="row">{{ row.name }}<small>{{ row.priority }}{% if row.addable %}・個別追加{% endif %}</small></th>
+            <td>{{ row.quantity }}</td>
+            <td>{{ row.basis }}{% for source in row.sources %}<small><a href="{{ source.url }}">{{ source.title }}</a></small>{% endfor %}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% endfor %}
+{% endmacro %}
+<article class="info-page criteria-page">
+    <h1>防災用品はどれくらい必要？ 家族構成・備蓄日数別の算出基準</h1>
+    <p>家族の人数と備蓄日数から、水・食料・携帯トイレなどをどれくらい用意すればよいか確認できます。</p>
+
+    <nav class="info-toc" aria-label="目次">
+        <h2>目次</h2>
+        <ol>
+            {% for id, label in sections %}<li><a href="#{{ id }}">{{ label }}</a></li>{% endfor %}
+        </ol>
+    </nav>
+
+    <section id="days">
+        <h2>{{ sections[0][1] }}</h2>
+        <p><strong>公的機関の目安</strong>として、農林水産省は人数分の食品を最低3日分、できれば1週間分備えるよう案内しています。飲用・調理用の水は1人1日約3Lが目安です。東京都は在宅避難用の携帯トイレを1人1日5回分として、まず3日分、できれば1週間分の備蓄を勧めています。<a href="#source-food">[1]</a> <a href="#source-toilet">[2]</a></p>
+        <p><strong>Disaster Builderの算出基準</strong>では、選択した日数と品目ごとの基準から必要数量を求めます。14日分は、長めに備える家庭が比較するための計算例です。</p>
+    </section>
+
+    <section id="difference">
+        <h2>{{ sections[1][1] }}</h2>
+        <div class="criteria-scope-grid">
+            <div class="criteria-scope-card" data-criteria-icon="home">
+                <h3>自宅備蓄</h3>
+                <p>自宅で安全に避難生活を続けられるよう、断水や停電、物流の停止に備える用品です。</p>
+            </div>
+            <div class="criteria-scope-card" data-criteria-icon="bag">
+                <h3>非常持ち出し</h3>
+                <p>自宅を離れて避難するときに、すぐに持ち出せるよう準備する用品です。<a href="#source-evacuation">[3]</a></p>
+            </div>
+        </div>
+        <p>Disaster Builderでは、自宅備蓄と非常持ち出しの日数を別々に設定します。兼用できる品目では、自宅にあるもののうち持ち出せる数量を登録すると、持ち出し側の所有数にも反映されます。</p>
+    </section>
+
+    <section id="examples">
+        <h2>{{ sections[2][1] }}</h2>
+        <p>大人と子供を合わせて1〜5人の世帯の計算例です。個別の数量変更や離乳食・介護食への振り替えは適用していません。</p>
+        <fieldset class="criteria-examples">
+            <legend>備蓄日数</legend>
+            {% for days in examples %}
+            <input type="radio" name="criteria-days" id="criteria-days-{{ days }}" value="{{ days }}"{% if days == 7 %} checked{% endif %}>
+            <label for="criteria-days-{{ days }}">{{ days }}日</label>
+            {% endfor %}
+            {% for days, rows in examples.items() %}
+            <table class="criteria-table criteria-comparison" data-days="{{ days }}">
+                <caption>{{ days }}日間の自宅備蓄の計算例</caption>
+                <thead><tr><th scope="col">用品</th>{% for people in range(1, 6) %}<th scope="col">{{ people }}人</th>{% endfor %}</tr></thead>
+                <tbody>
+                    {% for row in rows %}
+                    <tr>
+                        <th scope="row">{{ row.name }}</th>
+                        {% for amount in row.amounts %}<td>{{ amount }}</td>{% endfor %}
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% endfor %}
+        </fieldset>
+        <a class="criteria-cta" href="/">自分の家族構成で必要数量を計算する<small>Disaster Builderを使う</small></a>
+    </section>
+
+    <section id="home-rules">
+        <h2>{{ sections[3][1] }}</h2>
+        <p>カテゴリごとに、標準用品の算出基準と根拠を掲載します。在宅の飲料水と携帯トイレは公的機関の目安を採用しています。トイレットペーパーは東京都の例が1人週1ロールで、サービスでは週2ロールを採用しています。主食やカセットガスなどの数量や準備の優先度はサービス独自の設定です。<a href="#source-toilet">[2]</a></p>
+        <p>人数には乳幼児や高齢者を含みます。「利用者」はその品目を使う人を指します。</p>
+        <p>「個別追加」は管理対象に追加すると算出されます。使い捨てカイロは冬季、冷却用品は暑熱条件を設定したときに算出します。別の熱源や加熱不要の備蓄を確保している場合は、カセットコンロとカセットガスを対象外にできます。利用者数や品目別の目標数量を設定できる品目では、登録した値が反映されます。</p>
+        {{ rule_tables('home') }}
+    </section>
+
+    <section id="go-rules">
+        <h2>{{ sections[4][1] }}</h2>
+        <p>日数は非常持ち出し用の設定を使います。リュックが未登録の場合は1個分として計算します。飲料水の1人1日1Lは携行用の初期値です。避難先で確保できる水や移動時間を踏まえて調整してください。携帯トイレは東京都の在宅用の目安を、サービスの持ち出し用にも採用しています。</p>
+        {{ rule_tables('go') }}
+        <h3>両区分で使う用品の補足</h3>
+        <ul>
+            <li>乾電池は区分・規格ごとに、手入力の目標と機器から求めた合計のうち大きい方を採用します。各機器に装着する本数を、登録した台数と予備交換回数に応じて数えます。異なる規格の在庫は別々に数えます。</li>
+            <li>補聴器用電池は家庭で区分別の目標を設定します。</li>
+            <li>絆創膏は救急セットの構成・補充品として扱います。</li>
+        </ul>
+    </section>
+
+    <section id="household">
+        <h2>{{ sections[5][1] }}</h2>
+        <p>乳幼児用品と高齢者・介護用品は、該当する家族がいるときに対象になります。おむつやミルクなどは品目ごとに実際の利用者数を設定し、1セットの中身や消費量を家庭で確認してください。<a href="#source-food">[1]</a></p>
+        <p>離乳食・介護食を管理対象にすると、算出した食数を同じ区分の主食から差し引きます。主食の下限は0食です。常備薬・処方薬は利用者ごとのセットで数え、具体的な必要量は処方や普段の使用状況を確認してください。</p>
+        <p>ペットのフードや水の計算は頭数が基準です。通常の給餌・給水量に合わせて調整し、トイレやキャリーなどは使う個体に合わせて設定してください。避難経路や受け入れ先も事前に確認しておきましょう。<a href="#source-pets">[4]</a></p>
+    </section>
+
+    <section id="priorities">
+        <h2>{{ sections[6][1] }}</h2>
+        <dl>
+            <dt>必須</dt><dd>水やトイレなど、該当する条件で優先して準備する用品。</dd>
+            <dt>推奨</dt><dd>衛生や避難生活を支えるため、必要に応じて準備する用品。</dd>
+            <dt>任意</dt><dd>家庭の事情に合わせて追加できる用品。準備率の集計対象外です。</dd>
+        </dl>
+        <p>この区分はDisaster Builder上の準備の優先度です。必要数量から登録済み数量を差し引いた残りが不足数量になります。</p>
+    </section>
+
+    <section id="sources">
+        <h2>{{ sections[7][1] }}</h2>
+        <ol>
+            <li id="source-food">食品の備蓄日数、水、個別の食事への配慮。 <a href="https://www.maff.go.jp/j/syokuiku/plan/4_plan/togo/html/part8.html">農林水産省「災害時のために、備えていますか？」</a></li>
+            <li id="source-toilet">在宅の携帯トイレとトイレットペーパーの目安。 <a href="https://www.koho.metro.tokyo.lg.jp/2025/09/01-1.html">広報東京都「もしもの時に困らないトイレの備蓄」</a></li>
+            <li id="source-evacuation">自宅の備蓄と非常用持ち出し袋。 <a href="https://www.bousai.go.jp/kohou/kouhoubousai/h28/83/special_03.html">内閣府「特集3 地震に備える」</a></li>
+            <li id="source-pets">ペットの備蓄と避難経路の確認。 <a href="https://www.env.go.jp/nature/dobutsu/aigo/1_law/disaster.html">環境省「ペットの災害対策」</a></li>
+        </ol>
+    </section>
+    <a class="criteria-cta" href="/">Disaster Builderで備蓄を始める</a>
+</article>
+<script>
+    document.addEventListener("DOMContentLoaded", () => {
+        for (const heading of document.querySelectorAll("[data-criteria-category]")) {
+            heading.prepend(createDesignIcon(getCategoryDesign(heading.dataset.criteriaCategory).icon, "criteria-icon"));
+        }
+        for (const card of document.querySelectorAll("[data-criteria-icon]")) {
+            card.prepend(createDesignIcon(card.dataset.criteriaIcon, "criteria-icon"));
+        }
+    });
+</script>
+{% endblock %}

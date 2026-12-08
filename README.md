@@ -1,5 +1,11 @@
 # DisasterBuilder
 
+## 公開URLの設定
+
+`.env` の `PUBLIC_SITE_URL` に公開サイトのオリジンを設定します。未設定時は
+`https://disaster.mybuildia.com` を使用します。canonical、OGP、構造化データ、
+sitemap.xml、robots.txt がこの設定を参照します。
+
 ## Amazon 商品の収集と選定
 
 仮想環境で依存関係をセットアップします。Chromium は収集を実行する場合に必要です。

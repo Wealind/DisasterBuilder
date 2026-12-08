@@ -204,7 +204,7 @@ function initExpiry() {
                 : sort === "location" ? [row.locationKey, row.location] : null;
             if (grouped && grouped[0] !== lastGroup) {
                 lastGroup = grouped[0];
-                fragment.append(createElement("h3", "expiry-group", grouped[1]));
+                fragment.append(createElement("h2", "expiry-group", grouped[1]));
             }
             fragment.append(rowElement(row, position, today));
         }

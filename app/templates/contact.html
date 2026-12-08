@@ -1,0 +1,16 @@
+{% extends "layout.html" %}
+{% block title %}お問い合わせ | Disaster Builder{% endblock %}
+{% block description %}Disaster Builderの使い方、不具合、掲載内容に関するお問い合わせのご案内です。{% endblock %}
+{% block content %}
+<article class="info-page">
+    <h1>お問い合わせ</h1>
+    {% if contact_email %}
+    <p>Disaster Builderの使い方、不具合、掲載内容に関するご連絡は、以下のメールアドレスへお送りください。</p>
+    <p><a href="mailto:{{ contact_email }}">{{ contact_email }}</a></p>
+    <p>不具合のご連絡には、発生したページ、操作手順、端末とブラウザーの種類を添えてください。</p>
+    {% else %}
+    <p>現在、お問い合わせの受付窓口は公開していません。</p>
+    {% endif %}
+    <p>算出結果の根拠は<a href="/criteria">必要数量の算出基準</a>で確認できます。</p>
+</article>
+{% endblock %}

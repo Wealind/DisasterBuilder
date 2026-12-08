@@ -8,14 +8,34 @@
     <meta name="viewport"
           content="width=device-width, initial-scale=1.0">
 
-    <title>
-        {% block title %}
-        Disaster Builder
-        {% endblock %}
-    </title>
+    {% if seo %}
+    <title>{{ seo.title }}｜Disaster Builder</title>
+    <meta name="description" content="{{ seo.description }}">
+    <link rel="canonical" href="{{ canonical_url }}">
+    {% if seo.noindex %}
+    <meta name="robots" content="noindex">
+    {% endif %}
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Disaster Builder">
+    <meta property="og:locale" content="ja_JP">
+    <meta property="og:title" content="{{ seo.title }}｜Disaster Builder">
+    <meta property="og:description" content="{{ seo.description }}">
+    <meta property="og:url" content="{{ canonical_url }}">
+    <meta property="og:image" content="{{ og_image_url }}">
+    <meta property="og:image:type" content="image/png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="Disaster Builder｜わが家の防災管理">
+    {% if structured_data %}
+    <script type="application/ld+json">{{ structured_data | tojson }}</script>
+    {% endif %}
+    {% else %}
+    <title>{% block title %}Disaster Builder{% endblock %}</title>
+    <meta name="description" content="{% block description %}{% endblock %}">
+    {% endif %}
 
     <link rel="stylesheet"
-          href="{{ url_for('static', path='/css/style.css') }}?v=service-mark">
+          href="{{ url_for('static', path='/css/style.css') }}?v=public-pages">
     <link rel="icon" href="{{ url_for('static', path='/brand/disaster-builder-favicon.ico') }}" sizes="16x16 32x32 48x48">
     <link rel="icon" href="{{ url_for('static', path='/brand/disaster-builder-favicon.svg') }}" type="image/svg+xml" sizes="any">
     <link rel="apple-touch-icon" href="{{ url_for('static', path='/brand/disaster-builder-apple-touch-icon.png') }}" sizes="180x180">
@@ -35,12 +55,12 @@
     <script defer src="{{ url_for('static', path='/js/backpack.js') }}?v=product-expiry"></script>
     <script defer src="{{ url_for('static', path='/js/expiry_fields.js') }}?v=product-expiry"></script>
     {% if active_page in ['stock', 'backpack', 'expiry', 'shopping'] %}
-    <link rel="stylesheet" href="{{ url_for('static', path='/css/backpack.css') }}?v=phone-layout">
+    <link rel="stylesheet" href="{{ url_for('static', path='/css/backpack.css') }}?v=seo-headings">
     <link rel="stylesheet" href="{{ url_for('static', path='/css/stock.css') }}?v=phone-layout">
     {% endif %}
     {% if active_page == 'expiry' %}
     <link rel="stylesheet" href="{{ url_for('static', path='/css/expiry.css') }}?v=expiry-month">
-    <script defer src="{{ url_for('static', path='/js/expiry.js') }}?v=expiry-month"></script>
+    <script defer src="{{ url_for('static', path='/js/expiry.js') }}?v=seo-headings"></script>
     {% endif %}
 </head>
 
@@ -100,6 +120,20 @@
         {% endblock %}
 
     </main>
+
+    <footer class="site-footer">
+        <nav aria-label="サイト情報">
+            {% for page, label in [
+                ('criteria', '必要数量の算出基準'),
+                ('privacy', 'プライバシーポリシー'),
+                ('terms', '利用規約・免責事項')
+            ] %}
+            <a href="/{{ page }}"{% if active_page == page %} aria-current="page"{% endif %}>{{ label }}</a>
+            {% endfor %}
+        </nav>
+        <p>Amazonのアソシエイトとして、Disaster Builderは適格販売により収入を得ています。</p>
+        <small>© {{ copyright_year }} Disaster Builder</small>
+    </footer>
 
     {% if active_page in ['stock', 'backpack', 'expiry', 'shopping'] %}
     {% include 'inventory_dialogs.html' %}
